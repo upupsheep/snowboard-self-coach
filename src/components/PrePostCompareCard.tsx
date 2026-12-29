@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, CheckCircle2, MapPin, Trash2 } from 'lucide-react';
+import { MOOD_TAG_MAP, MOOD_TAG_OPTIONS } from '../data/moodTags';
 import { getStageById } from '../data/stages';
 import type { RideSessionLog } from '../types/domain';
 
@@ -7,7 +8,8 @@ interface PrePostCompareCardProps {
   log: RideSessionLog;
   onCompletePostSession: (
     log: RideSessionLog,
-    post: NonNullable<RideSessionLog['postSession']>
+    post: NonNullable<RideSessionLog['postSession']>,
+    moodTags?: string[]
   ) => void;
   onDelete: (id: string) => void;
 }
@@ -19,24 +21,36 @@ export function PrePostCompareCard({
 }: PrePostCompareCardProps) {
   const [editingPost, setEditingPost] = useState(false);
   const [achievedConfidence, setAchievedConfidence] = useState<1 | 2 | 3 | 4 | 5>(
-    log.postSession?.achievedConfidence ?? Math.min(5, log.preSession.confidence + 1) as 1 | 2 | 3 | 4 | 5
+    log.postSession?.achievedConfidence ??
+      (Math.min(5, log.preSession.confidence + 1) as 1 | 2 | 3 | 4 | 5)
   );
   const [whatWorked, setWhatWorked] = useState(log.postSession?.whatWorked ?? '');
   const [nextFocus, setNextFocus] = useState(log.postSession?.nextFocus ?? '');
+  const [draftMoodTags, setDraftMoodTags] = useState<string[]>(log.moodTags ?? []);
 
   const stage = getStageById(log.stageId);
   const delta = log.postSession
     ? log.postSession.achievedConfidence - log.preSession.confidence
     : null;
 
+  function toggleDraftTag(tagId: string) {
+    setDraftMoodTags((prev) =>
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
+    );
+  }
+
   function handleSavePost(e: React.FormEvent) {
     e.preventDefault();
-    onCompletePostSession(log, {
-      achievedConfidence,
-      whatWorked: whatWorked.trim() || '滑行節奏比上一趟更穩定',
-      nextFocus: nextFocus.trim() || '持續保持前腳承重',
-      completedAt: new Date().toISOString(),
-    });
+    onCompletePostSession(
+      log,
+      {
+        achievedConfidence,
+        whatWorked: whatWorked.trim() || '滑行節奏比上一趟更穩定',
+        nextFocus: nextFocus.trim() || '持續保持前腳承重',
+        completedAt: new Date().toISOString(),
+      },
+      draftMoodTags.length > 0 ? draftMoodTags : undefined
+    );
     setEditingPost(false);
   }
 
@@ -62,6 +76,25 @@ export function PrePostCompareCard({
           <Trash2 className="h-4 w-4" />
         </button>
       </div>
+
+      {/* Mood & Snow Condition Emoji Chips */}
+      {log.moodTags && log.moodTags.length > 0 && !editingPost && (
+        <div className="flex flex-wrap gap-1.5">
+          {log.moodTags.map((tagId) => {
+            const tag = MOOD_TAG_MAP[tagId];
+            if (!tag) return null;
+            return (
+              <span
+                key={tagId}
+                className="inline-flex items-center gap-1 rounded-lg bg-sky-500/15 px-2 py-0.5 text-[11px] font-bold text-sky-200"
+              >
+                <span>{tag.emoji}</span>
+                <span>{tag.label}</span>
+              </span>
+            );
+          })}
+        </div>
+      )}
 
       {/* Pre vs Post Confidence Comparison */}
       <div className="surface-elevated flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs">
@@ -144,6 +177,32 @@ export function PrePostCompareCard({
                   {level}
                 </button>
               ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-bold text-[var(--text-secondary)]">
+              這趟體感標籤（可多選）
+            </label>
+            <div className="grid grid-cols-3 gap-1.5">
+              {MOOD_TAG_OPTIONS.map((tag) => {
+                const active = draftMoodTags.includes(tag.id);
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    onClick={() => toggleDraftTag(tag.id)}
+                    className={`touch-btn flex items-center justify-center gap-1 rounded-xl border px-1.5 text-[11px] font-bold ${
+                      active
+                        ? 'animate-check-pop border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <span>{tag.emoji}</span>
+                    <span className="truncate">{tag.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

@@ -19,6 +19,7 @@ interface LearnPageProps {
   onSelectPreset: (preset: ExperiencePreset) => void;
   onToggleDailyChallenge: () => void;
   onOpenStage: (stageId: StageId) => void;
+  onOpenPhrasebook: () => void;
 }
 
 export function LearnPage({
@@ -28,6 +29,7 @@ export function LearnPage({
   onSelectPreset,
   onToggleDailyChallenge,
   onOpenStage,
+  onOpenPhrasebook,
 }: LearnPageProps) {
   const refresherStages = LEARNING_STAGES.filter((s) => s.track === 'refresher');
   const progressionStages = LEARNING_STAGES.filter((s) => s.track === 'progression');
@@ -135,6 +137,18 @@ export function LearnPage({
             style={{ width: `${Math.max(4, progressPercent)}%` }}
           />
         </div>
+        <button
+          id="open-phrasebook-btn"
+          type="button"
+          onClick={onOpenPhrasebook}
+          className="surface-card touch-btn flex w-full items-center justify-between gap-2 rounded-xl px-3.5 text-xs font-bold text-[var(--text-primary)] transition-colors hover:border-sky-400/60"
+        >
+          <span className="flex items-center gap-2">
+            <span>🇯🇵</span>
+            <span>日本雪場大字急救日語卡（離線可用）</span>
+          </span>
+          <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+        </button>
       </header>
 
       {/* First-time experience preset picker */}

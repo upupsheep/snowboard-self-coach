@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MOOD_TAG_OPTIONS } from '../data/moodTags';
 import { LEARNING_STAGES } from '../data/stages';
 import { getTodayDateString } from '../lib/progression';
 import type {
@@ -30,10 +31,17 @@ export function RideLogForm({ defaultStageId, onSubmit, onCancel }: RideLogFormP
   const [stageId, setStageId] = useState<StageId>(defaultStageId);
   const [focusGoal, setFocusGoal] = useState('');
   const [confidence, setConfidence] = useState<1 | 2 | 3 | 4 | 5>(3);
+  const [selectedMoodTags, setSelectedMoodTags] = useState<string[]>([]);
 
   function handleSelectPreset(type: RidingLocationType, name: string) {
     setLocationType(type);
     setLocationName(name);
+  }
+
+  function toggleMoodTag(tagId: string) {
+    setSelectedMoodTags((prev) =>
+      prev.includes(tagId) ? prev.filter((id) => id !== tagId) : [...prev, tagId]
+    );
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -51,6 +59,7 @@ export function RideLogForm({ defaultStageId, onSubmit, onCancel }: RideLogFormP
       locationName: locationName.trim() || '未命名雪場',
       stageId,
       dailyDrillCompleted: false,
+      moodTags: selectedMoodTags.length > 0 ? selectedMoodTags : undefined,
       preSession: {
         focusGoal: focusGoal.trim() || '專注前腳承重與順暢關彎控速',
         confidence,
@@ -182,6 +191,32 @@ export function RideLogForm({ defaultStageId, onSubmit, onCancel }: RideLogFormP
               {level}
             </button>
           ))}
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-xs font-bold text-[var(--text-secondary)]">
+          雪況／體感快捷標籤（選填，冷天免打字）
+        </label>
+        <div className="grid grid-cols-3 gap-2">
+          {MOOD_TAG_OPTIONS.map((tag) => {
+            const active = selectedMoodTags.includes(tag.id);
+            return (
+              <button
+                key={tag.id}
+                type="button"
+                onClick={() => toggleMoodTag(tag.id)}
+                className={`touch-btn flex items-center justify-center gap-1 rounded-xl border px-2 text-xs font-bold transition-colors ${
+                  active
+                    ? 'animate-check-pop border-sky-400 bg-sky-500/20 text-sky-200'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <span>{tag.emoji}</span>
+                <span className="truncate">{tag.label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 

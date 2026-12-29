@@ -6,6 +6,7 @@ import {
 } from './components/CelebrationModal';
 import { FeedbackToast } from './components/FeedbackToast';
 import { OfflineBanner } from './components/OfflineBanner';
+import { PhrasebookModal } from './components/PhrasebookModal';
 import { StageDetailModal } from './components/StageDetailModal';
 import { getStageById } from './data/stages';
 import {
@@ -71,6 +72,7 @@ export function App() {
     loadDailyChallengeState()
   );
   const [openStageId, setOpenStageId] = useState<StageId | null>(null);
+  const [phrasebookOpen, setPhrasebookOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<CelebrationPayload | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -175,6 +177,8 @@ export function App() {
       return {
         ...base,
         checkedItemIds: existing.checkedItemIds,
+        fixedMistakeIds: existing.fixedMistakeIds,
+        completedAt: existing.completedAt,
         personalNote: existing.personalNote,
         status:
           existing.status === 'completed'
@@ -257,6 +261,34 @@ export function App() {
         triggerHaptic(20, preferences.reduceMotion);
         showToast(pickEncouragement('check'));
       }
+    }
+  }
+
+  function handleToggleFixedMistake(stageId: StageId, mistakeId: string) {
+    const prevTarget = progressList.find((p) => p.stageId === stageId);
+    const prevFixed = prevTarget?.fixedMistakeIds ?? [];
+    const wasFixed = prevFixed.includes(mistakeId);
+
+    const updated = progressList.map((p) => {
+      if (p.stageId !== stageId) return p;
+      const current = p.fixedMistakeIds ?? [];
+      const next = current.includes(mistakeId)
+        ? current.filter((id) => id !== mistakeId)
+        : [...current, mistakeId];
+      return {
+        ...p,
+        fixedMistakeIds: next,
+        updatedAt: new Date().toISOString(),
+      };
+    });
+
+    setProgressList(updated);
+    const target = updated.find((p) => p.stageId === stageId);
+    if (target) void saveStageProgress(target);
+
+    if (!wasFixed) {
+      triggerHaptic(25, preferences.reduceMotion);
+      showToast('🏅 壞習慣排雷成功！已收進滑行日記徽章牆');
     }
   }
 
@@ -408,6 +440,7 @@ export function App() {
             onSelectPreset={handleSelectPreset}
             onToggleDailyChallenge={handleToggleDailyChallenge}
             onOpenStage={setOpenStageId}
+            onOpenPhrasebook={() => setPhrasebookOpen(true)}
           />
         )}
 
@@ -423,6 +456,7 @@ export function App() {
         {activeTab === 'log' && (
           <LogPage
             logs={rideLogs}
+            progressList={progressList}
             defaultStageId={preferences.selectedStageId}
             onAddLog={handleAddRideLog}
             onUpdateLog={handleUpdateRideLog}
@@ -453,11 +487,16 @@ export function App() {
           isOnline={isOnline}
           onClose={() => setOpenStageId(null)}
           onToggleCheckItem={handleToggleCheckItem}
+          onToggleFixedMistake={handleToggleFixedMistake}
           onSaveNote={handleSaveNote}
           onManualUnlock={handleManualUnlock}
           onAddCustomVideo={handleAddCustomVideo}
           onDeleteCustomVideo={handleDeleteCustomVideo}
         />
+      )}
+
+      {phrasebookOpen && (
+        <PhrasebookModal onClose={() => setPhrasebookOpen(false)} />
       )}
       <FeedbackToast message={toastMessage} />
 

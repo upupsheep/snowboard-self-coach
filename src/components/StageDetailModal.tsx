@@ -31,6 +31,7 @@ interface StageDetailModalProps {
   isOnline: boolean;
   onClose: () => void;
   onToggleCheckItem: (stageId: StageId, itemId: string) => void;
+  onToggleFixedMistake: (stageId: StageId, mistakeId: string) => void;
   onSaveNote: (stageId: StageId, note: string) => void;
   onManualUnlock: (stageId: StageId) => void;
   onAddCustomVideo: (stageId: StageId, videoId: string, title: string, url: string) => void;
@@ -46,6 +47,7 @@ export function StageDetailModal({
   isOnline,
   onClose,
   onToggleCheckItem,
+  onToggleFixedMistake,
   onSaveNote,
   onManualUnlock,
   onAddCustomVideo,
@@ -185,19 +187,34 @@ export function StageDetailModal({
                 <h3 className="text-sm font-bold text-[var(--text-primary)]">
                   常見錯誤與修正秘訣
                 </h3>
-                {stage.mistakes.map((m) => (
-                  <div key={m.id} className="surface-card rounded-2xl p-4 space-y-2">
-                    <p className="text-sm font-bold text-orange-300">
-                      常見錯誤：{m.mistake}
-                    </p>
-                    <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                      原因：{m.whyItHappens}
-                    </p>
-                    <p className="rounded-xl bg-emerald-500/15 p-2.5 text-xs font-semibold leading-relaxed text-emerald-200">
-                      修正秘訣：{m.fixTip}
-                    </p>
-                  </div>
-                ))}
+                {stage.mistakes.map((m) => {
+                  const isFixed = (progress.fixedMistakeIds ?? []).includes(m.id);
+                  return (
+                    <div key={m.id} className="surface-card rounded-2xl p-4 space-y-2.5">
+                      <p className="text-sm font-bold text-orange-300">
+                        常見錯誤：{m.mistake}
+                      </p>
+                      <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                        原因：{m.whyItHappens}
+                      </p>
+                      <p className="rounded-xl bg-emerald-500/15 p-2.5 text-xs font-semibold leading-relaxed text-emerald-200">
+                        修正秘訣：{m.fixTip}
+                      </p>
+                      <button
+                        id={`fix-mistake-${m.id}`}
+                        type="button"
+                        onClick={() => onToggleFixedMistake(stage.id, m.id)}
+                        className={`touch-btn flex w-full items-center justify-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition-colors ${
+                          isFixed
+                            ? 'animate-check-pop border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {isFixed ? '🏅 已排雷！收進滑行日記徽章牆' : '✅ 我克服這個壞習慣了'}
+                      </button>
+                    </div>
+                  );
+                })}
               </section>
 
               <section className="space-y-2.5">

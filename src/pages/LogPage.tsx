@@ -1,11 +1,17 @@
-import { useState } from 'react';
-import { CalendarDays, Plus, Snowflake } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Award, CalendarDays, Plus, Snowflake } from 'lucide-react';
 import { PrePostCompareCard } from '../components/PrePostCompareCard';
 import { RideLogForm } from '../components/RideLogForm';
-import type { RideSessionLog, StageId } from '../types/domain';
+import { LEARNING_STAGES } from '../data/stages';
+import type {
+  RideSessionLog,
+  StageId,
+  StageProgress,
+} from '../types/domain';
 
 interface LogPageProps {
   logs: RideSessionLog[];
+  progressList: StageProgress[];
   defaultStageId: StageId;
   onAddLog: (log: RideSessionLog) => void;
   onUpdateLog: (log: RideSessionLog) => void;
@@ -14,6 +20,7 @@ interface LogPageProps {
 
 export function LogPage({
   logs,
+  progressList,
   defaultStageId,
   onAddLog,
   onUpdateLog,
@@ -23,6 +30,30 @@ export function LogPage({
 
   const uniqueDays = new Set(logs.map((l) => l.date)).size;
   const completedPairs = logs.filter((l) => Boolean(l.postSession)).length;
+
+  const collectedBadges = useMemo(() => {
+    const fixedSet = new Set(
+      progressList.flatMap((p) => p.fixedMistakeIds ?? [])
+    );
+    const items: { id: string; stageOrder: number; label: string }[] = [];
+    for (const stage of LEARNING_STAGES) {
+      for (const m of stage.mistakes) {
+        if (fixedSet.has(m.id)) {
+          items.push({
+            id: m.id,
+            stageOrder: stage.order,
+            label: m.mistake,
+          });
+        }
+      }
+    }
+    return items;
+  }, [progressList]);
+
+  const totalMistakes = useMemo(
+    () => LEARNING_STAGES.reduce((sum, s) => sum + s.mistakes.length, 0),
+    []
+  );
 
   return (
     <div className="space-y-5">
@@ -65,6 +96,44 @@ export function LogPage({
         </div>
       </div>
 
+      {/* Compact Horizontal Fixed-Mistake Badges Strip */}
+      <section className="surface-card rounded-2xl p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-[var(--text-primary)]">
+            <Award className="h-4 w-4 text-amber-300" />
+            <span>壞習慣排雷徽章</span>
+          </div>
+          <span className="text-[11px] font-bold text-amber-300">
+            {collectedBadges.length} / {totalMistakes}
+          </span>
+        </div>
+
+        {collectedBadges.length === 0 ? (
+          <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+            在任一階段教材的「常見錯誤」點選「我克服這個壞習慣了」，就會收集成排雷徽章顯示在這裡！
+          </p>
+        ) : (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {collectedBadges.map((badge) => (
+              <div
+                key={badge.id}
+                className="surface-elevated flex max-w-[200px] shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/40 px-2.5 py-2 text-xs"
+              >
+                <span className="shrink-0">🏅</span>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold text-emerald-300">
+                    Stage {badge.stageOrder} 排雷
+                  </div>
+                  <div className="truncate font-semibold text-[var(--text-primary)]">
+                    {badge.label}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {!showForm ? (
         <button
           id="open-ride-log-form-btn"
@@ -106,9 +175,10 @@ export function LogPage({
               <PrePostCompareCard
                 key={log.id}
                 log={log}
-                onCompletePostSession={(target, post) =>
+                onCompletePostSession={(target, post, moodTags) =>
                   onUpdateLog({
                     ...target,
+                    moodTags,
                     postSession: post,
                     updatedAt: new Date().toISOString(),
                   })
