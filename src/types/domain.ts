@@ -1,0 +1,185 @@
+// ==========================================
+// 1. 學習教材（靜態內建資料，隨 PWA 離線快取）
+// ==========================================
+export type StageId =
+  | 'stage-1-falling-leaf'
+  | 'stage-2-j-turn'
+  | 'stage-3-c-turn'
+  | 'stage-4-s-turn'
+  | 'stage-5-speed-control'
+  | 'stage-6-active-edge'
+  | 'stage-7-basic-carving'
+  | 'stage-8-switch-butter';
+
+export type StageTrack = 'refresher' | 'progression';
+
+export interface StageDrill {
+  id: string;
+  title: string;
+  environment: 'indoor' | 'resort' | 'both';
+  summary: string;
+  steps: string[];
+  targetReps: string;
+}
+
+export interface StageMistake {
+  id: string;
+  mistake: string;
+  whyItHappens: string;
+  fixTip: string;
+}
+
+export interface CuratedVideo {
+  id: string;
+  videoId: string;
+  title: string;
+  channel: string;
+  language: 'zh-TW' | 'zh-CN' | 'en';
+  focusTag: string;
+}
+
+export interface VideoSearchLink {
+  id: string;
+  label: string;
+  query: string;
+  language: 'zh' | 'en' | 'ja';
+}
+
+export interface LearningStage {
+  id: StageId;
+  order: number;
+  track: StageTrack;
+  title: string;
+  subtitle: string;
+  goal: string;
+  prerequisiteStageId: StageId | null;
+  keyPoints: string[];
+  mistakes: StageMistake[];
+  drills: StageDrill[];
+  selfCheckItems: { id: string; label: string }[];
+  curatedVideos: CuratedVideo[];
+  officialSearchLinks: VideoSearchLink[];
+}
+
+// ==========================================
+// 2. 使用者進度與自訂資源（IndexedDB）
+// ==========================================
+export interface StageProgress {
+  stageId: StageId;
+  status: 'locked' | 'unlocked' | 'completed';
+  unlockedBy: 'default' | 'preset_refresher' | 'criteria' | 'manual_skip' | null;
+  checkedItemIds: string[];
+  personalNote: string;
+  updatedAt: string;
+}
+
+export interface SavedYouTubeVideo {
+  id: string;
+  stageId: StageId;
+  videoId: string;
+  title: string;
+  url: string;
+  createdAt: string;
+}
+
+// ==========================================
+// 3. 輕量遊戲化：打卡、每日一招、滑行前後自評
+// ==========================================
+export type RidingLocationType = 'tw_indoor' | 'jp_resort' | 'other_resort';
+
+export interface RideSessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  locationType: RidingLocationType;
+  locationName: string;
+  stageId: StageId;
+  dailyDrillCompleted: boolean;
+  preSession: {
+    focusGoal: string;
+    confidence: 1 | 2 | 3 | 4 | 5;
+  };
+  postSession?: {
+    achievedConfidence: 1 | 2 | 3 | 4 | 5;
+    whatWorked: string;
+    nextFocus: string;
+    completedAt: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DailyChallengeState {
+  date: string; // YYYY-MM-DD
+  stageId: StageId;
+  drillId: string;
+  completed: boolean;
+  completedAt?: string;
+}
+
+// ==========================================
+// 4. AI 動作分析紀錄（IndexedDB，不存原始影片）
+// ==========================================
+export type CheckStatus = 'good' | 'adjust' | 'unclear';
+
+export interface ActionableCheckItem {
+  id: string;
+  title: string;
+  status: CheckStatus;
+  observation: string;
+  actionCue: string;
+}
+
+export interface PoseKeyframeSnapshot {
+  timestampSec: number;
+  thumbnailDataUrl: string;
+  avgConfidence: number;
+  personHeightRatio: number;
+}
+
+export interface MotionAnalysisRecord {
+  id: string;
+  createdAt: string;
+  stageId: StageId;
+  videoMeta: {
+    fileName: string;
+    durationSec: number;
+    width: number;
+    height: number;
+  };
+  qualityReport: {
+    isReliable: boolean;
+    validFrameRatio: number;
+    avgConfidence: number;
+    avgPersonHeightRatio: number;
+    warnings: string[];
+    reshootTips: string[];
+  };
+  checks: ActionableCheckItem[];
+  keyframes: PoseKeyframeSnapshot[];
+  providerName: string;
+}
+
+// ==========================================
+// 5. 應用程式偏好設定（LocalStorage）
+// ==========================================
+export type ExperiencePreset = 'beginner' | 'has_s_turn_refresher';
+
+export interface AppPreferences {
+  highContrastSnowMode: boolean;
+  selectedStageId: StageId;
+  riderStance: 'regular' | 'goofy' | 'unsure';
+  experiencePreset: ExperiencePreset;
+  onboardingCompleted: boolean;
+}
+
+export type ActiveTab = 'learn' | 'analyze' | 'log' | 'settings';
+
+export interface ExportBackupPayload {
+  version: 1;
+  exportedAt: string;
+  preferences: AppPreferences;
+  stageProgress: StageProgress[];
+  savedVideos: SavedYouTubeVideo[];
+  rideLogs: RideSessionLog[];
+  analysisRecords: MotionAnalysisRecord[];
+}

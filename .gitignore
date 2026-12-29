@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.DS_Store
+*.local
+
+# Home directory system files (never commit)
+.android/
+.gradle/
+.gemini/
+.npm/
+.cache/
+.config/
+.local/
+.bash_logout
+.bashrc
+.profile
+.gitconfig
+.wget-hsts
+*.tsbuildinfo

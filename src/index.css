@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #0b111b;
+  --bg-surface: #131d2d;
+  --bg-surface-elevated: #1b283d;
+  --border-subtle: rgba(148, 163, 184, 0.2);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent-primary: #38bdf8;
+  --accent-action: #f97316;
+  --accent-success: #10b981;
+}
+
+/* 雪場強光高對比模式：純黑底、高對比邊框、字體微放大 */
+html[data-snow-contrast="high"] {
+  --bg-canvas: #000000;
+  --bg-surface: #0a0a0a;
+  --bg-surface-elevated: #161616;
+  --border-subtle: rgba(255, 255, 255, 0.65);
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+  --accent-primary: #38bdf8;
+  --accent-action: #facc15;
+  --accent-success: #34d399;
+  font-size: 17px;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.surface-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.surface-elevated {
+  background-color: var(--bg-surface-elevated);
+  border: 1px solid var(--border-subtle);
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* Ensure touch targets feel comfortable with cold fingers or thin gloves */
+.touch-btn {
+  min-height: 48px;
+}
+
+.touch-cta {
+  min-height: 56px;
+}
