@@ -57,3 +57,94 @@ body {
 .touch-cta {
   min-height: 56px;
 }
+
+@keyframes check-pop {
+  0% {
+    transform: scale(0.96);
+  }
+  50% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes toast-slide-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes celebrate-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes snow-fall {
+  0% {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translateY(220px);
+    opacity: 0;
+  }
+}
+
+.animate-check-pop {
+  animation: check-pop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.animate-toast-in {
+  animation: toast-slide-in 220ms ease-out;
+}
+
+.animate-celebrate-in {
+  animation: celebrate-pop 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.snow-particle {
+  position: absolute;
+  top: 0;
+  border-radius: 9999px;
+  background-color: rgba(224, 242, 254, 0.85);
+  pointer-events: none;
+  animation: snow-fall 2.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-check-pop,
+  .animate-toast-in,
+  .animate-celebrate-in {
+    animation: none !important;
+  }
+  .snow-particle {
+    display: none !important;
+  }
+}
+
+html[data-reduce-motion="true"] .animate-check-pop,
+html[data-reduce-motion="true"] .animate-toast-in,
+html[data-reduce-motion="true"] .animate-celebrate-in {
+  animation: none !important;
+}
+
+html[data-reduce-motion="true"] .snow-particle {
+  display: none !important;
+}
+

@@ -71,6 +71,10 @@ export interface StageProgress {
   checkedItemIds: string[];
   personalNote: string;
   updatedAt: string;
+  /** 本階段首次通關時間（供成就與升級儀式記錄，相容舊資料） */
+  completedAt?: string;
+  /** 預留供下一輪「常見錯誤排雷徽章」使用（相容舊資料） */
+  fixedMistakeIds?: string[];
 }
 
 export interface SavedYouTubeVideo {
@@ -94,6 +98,8 @@ export interface RideSessionLog {
   locationName: string;
   stageId: StageId;
   dailyDrillCompleted: boolean;
+  /** 預留供下一輪「滑行體感 Emoji 標籤」使用（相容舊資料） */
+  moodTags?: string[];
   preSession: {
     focusGoal: string;
     confidence: 1 | 2 | 3 | 4 | 5;
@@ -170,6 +176,8 @@ export interface AppPreferences {
   riderStance: 'regular' | 'goofy' | 'unsure';
   experiencePreset: ExperiencePreset;
   onboardingCompleted: boolean;
+  /** 減少動態效果與震動回饋（搭配系統 prefers-reduced-motion） */
+  reduceMotion?: boolean;
 }
 
 export type ActiveTab = 'learn' | 'analyze' | 'log' | 'settings';

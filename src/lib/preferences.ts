@@ -9,6 +9,7 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   riderStance: 'unsure',
   experiencePreset: 'has_s_turn_refresher',
   onboardingCompleted: false,
+  reduceMotion: false,
 };
 
 export function loadPreferences(): AppPreferences {

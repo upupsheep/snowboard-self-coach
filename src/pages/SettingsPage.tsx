@@ -101,8 +101,8 @@ export function SettingsPage({
         </div>
       )}
 
-      {/* High-contrast snow mode */}
-      <section className="surface-card rounded-2xl p-4 space-y-3">
+      {/* High-contrast snow mode & Reduced motion */}
+      <section className="surface-card rounded-2xl p-4 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
@@ -131,6 +131,36 @@ export function SettingsPage({
             }`}
           >
             {preferences.highContrastSnowMode ? '已開啟' : '關閉中'}
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-[var(--text-primary)]">
+              減少動態效果與震動
+            </div>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              關閉慶祝飄雪、微動畫與手機觸覺震動（也會自動跟隨系統設定）。
+            </p>
+          </div>
+          <button
+            id="toggle-reduce-motion-btn"
+            type="button"
+            role="switch"
+            aria-checked={Boolean(preferences.reduceMotion)}
+            onClick={() =>
+              onUpdatePreferences({
+                ...preferences,
+                reduceMotion: !preferences.reduceMotion,
+              })
+            }
+            className={`touch-btn shrink-0 rounded-xl px-4 text-xs font-extrabold ${
+              preferences.reduceMotion
+                ? 'bg-[var(--accent-primary)] text-slate-950'
+                : 'bg-[var(--bg-surface-elevated)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {preferences.reduceMotion ? '已開啟' : '關閉中'}
           </button>
         </div>
       </section>

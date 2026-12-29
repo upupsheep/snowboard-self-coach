@@ -447,7 +447,7 @@ export function StageDetailModal({
                           isLocked
                             ? 'border-[var(--border-subtle)] opacity-50 cursor-not-allowed'
                             : checked
-                              ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
+                              ? 'animate-check-pop border-emerald-400/50 bg-emerald-500/15 text-emerald-100'
                               : 'border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] text-[var(--text-primary)]'
                         }`}
                       >

@@ -3,6 +3,7 @@ import { LEARNING_STAGES } from '../data/stages';
 import {
   buildInitialProgress,
   evaluateProgression,
+  getRiderRank,
   resolveDailyChallenge,
 } from '../lib/progression';
 
@@ -43,5 +44,14 @@ describe('progression engine', () => {
 
     expect(a.state.drillId).toBe(b.state.drillId);
     expect(a.state.date).toBe('2026-12-29');
+  });
+
+  it('computes rider rank milestones accurately from completed stage count', () => {
+    expect(getRiderRank(0).level).toBe(1);
+    expect(getRiderRank(1).level).toBe(2);
+    expect(getRiderRank(2).level).toBe(3);
+    expect(getRiderRank(4).level).toBe(4);
+    expect(getRiderRank(6).level).toBe(5);
+    expect(getRiderRank(8).level).toBe(6);
   });
 });

@@ -1,5 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BottomNav } from './components/BottomNav';
+import {
+  CelebrationModal,
+  type CelebrationPayload,
+} from './components/CelebrationModal';
+import { FeedbackToast } from './components/FeedbackToast';
 import { OfflineBanner } from './components/OfflineBanner';
 import { StageDetailModal } from './components/StageDetailModal';
 import { getStageById } from './data/stages';
@@ -19,6 +24,7 @@ import {
   saveRideLog,
   saveStageProgress,
 } from './lib/db';
+import { pickEncouragement, triggerHaptic } from './lib/feedback';
 import {
   clearLocalPreferences,
   DEFAULT_PREFERENCES,
@@ -30,6 +36,7 @@ import {
 import {
   buildInitialProgress,
   evaluateProgression,
+  getRiderRank,
   resolveDailyChallenge,
 } from './lib/progression';
 import { AnalyzePage } from './pages/AnalyzePage';
@@ -64,15 +71,32 @@ export function App() {
     loadDailyChallengeState()
   );
   const [openStageId, setOpenStageId] = useState<StageId | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<CelebrationPayload | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
 
-  // Sync high-contrast snow mode attribute on <html>
+  function showToast(message: string) {
+    setToastMessage(message);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2200);
+  }
+
+  // Sync high-contrast snow mode & reduced-motion attributes on <html>
   useEffect(() => {
     document.documentElement.dataset.snowContrast = preferences.highContrastSnowMode
       ? 'high'
       : 'normal';
+    document.documentElement.dataset.reduceMotion = preferences.reduceMotion
+      ? 'true'
+      : 'false';
     savePreferences(preferences);
   }, [preferences]);
 
@@ -164,18 +188,31 @@ export function App() {
   }
 
   function handleToggleDailyChallenge() {
+    const willComplete = !dailyChallenge.state.completed;
     const next: DailyChallengeState = {
       ...dailyChallenge.state,
-      completed: !dailyChallenge.state.completed,
-      completedAt: !dailyChallenge.state.completed
-        ? new Date().toISOString()
-        : undefined,
+      completed: willComplete,
+      completedAt: willComplete ? new Date().toISOString() : undefined,
     };
     setDailyState(next);
     saveDailyChallengeState(next);
+
+    if (willComplete) {
+      triggerHaptic(25, preferences.reduceMotion);
+      showToast(pickEncouragement('daily'));
+    }
   }
 
   function handleToggleCheckItem(stageId: StageId, itemId: string) {
+    const prevTarget = progressList.find((p) => p.stageId === stageId);
+    const wasChecked = prevTarget?.checkedItemIds.includes(itemId) ?? false;
+    const prevCompletedCount = progressList.filter(
+      (p) => p.status === 'completed'
+    ).length;
+    const prevLockedIds = new Set(
+      progressList.filter((p) => p.status === 'locked').map((p) => p.stageId)
+    );
+
     const updated = progressList.map((p) => {
       if (p.stageId !== stageId) return p;
       const exists = p.checkedItemIds.includes(itemId);
@@ -191,6 +228,36 @@ export function App() {
     const evaluated = evaluateProgression(updated, rideLogs);
     setProgressList(evaluated);
     void saveAllStageProgress(evaluated);
+
+    if (!wasChecked) {
+      const nextTarget = evaluated.find((p) => p.stageId === stageId);
+      const justCompleted =
+        prevTarget?.status !== 'completed' && nextTarget?.status === 'completed';
+
+      if (justCompleted) {
+        const nextCompletedCount = evaluated.filter(
+          (p) => p.status === 'completed'
+        ).length;
+        const prevRank = getRiderRank(prevCompletedCount);
+        const nextRank = getRiderRank(nextCompletedCount);
+        const newlyUnlocked = evaluated.find(
+          (p) => prevLockedIds.has(p.stageId) && p.status === 'unlocked'
+        );
+
+        triggerHaptic([30, 50, 40], preferences.reduceMotion);
+        setCelebration({
+          completedStageTitle: getStageById(stageId).title,
+          unlockedStageTitle: newlyUnlocked
+            ? getStageById(newlyUnlocked.stageId).title
+            : null,
+          rank: nextRank,
+          rankedUp: nextRank.level > prevRank.level,
+        });
+      } else {
+        triggerHaptic(20, preferences.reduceMotion);
+        showToast(pickEncouragement('check'));
+      }
+    }
   }
 
   function handleSaveNote(stageId: StageId, note: string) {
@@ -217,6 +284,8 @@ export function App() {
     );
     setProgressList(updated);
     void saveAllStageProgress(updated);
+    triggerHaptic(25, preferences.reduceMotion);
+    showToast(pickEncouragement('unlock'));
   }
 
   function handleAddCustomVideo(
@@ -388,6 +457,14 @@ export function App() {
           onManualUnlock={handleManualUnlock}
           onAddCustomVideo={handleAddCustomVideo}
           onDeleteCustomVideo={handleDeleteCustomVideo}
+        />
+      )}
+      <FeedbackToast message={toastMessage} />
+
+      {celebration && (
+        <CelebrationModal
+          payload={celebration}
+          onClose={() => setCelebration(null)}
         />
       )}
     </div>

@@ -52,11 +52,12 @@ export function DailyChallengeCard({
 
       <button
         id="daily-challenge-toggle"
+        key={state.completed ? 'completed' : 'pending'}
         type="button"
         onClick={onToggleComplete}
         className={`touch-btn mt-3.5 flex w-full items-center justify-center gap-2 rounded-xl px-4 text-sm font-bold transition-colors ${
           state.completed
-            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
+            ? 'animate-check-pop bg-emerald-500/20 text-emerald-300 border border-emerald-400/50'
             : 'bg-[var(--accent-action)] text-slate-950 hover:brightness-110'
         }`}
       >

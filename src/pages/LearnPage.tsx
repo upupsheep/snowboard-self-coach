@@ -1,7 +1,10 @@
 import { CheckCircle2, ChevronRight, Lock, Sparkles } from 'lucide-react';
 import { DailyChallengeCard } from '../components/DailyChallengeCard';
 import { LEARNING_STAGES } from '../data/stages';
-import type { ResolvedDailyChallenge } from '../lib/progression';
+import {
+  getRiderRank,
+  type ResolvedDailyChallenge,
+} from '../lib/progression';
 import type {
   ExperiencePreset,
   LearningStage,
@@ -30,6 +33,8 @@ export function LearnPage({
   const progressionStages = LEARNING_STAGES.filter((s) => s.track === 'progression');
 
   const completedCount = progressList.filter((p) => p.status === 'completed').length;
+  const riderRank = getRiderRank(completedCount);
+  const progressPercent = Math.round((completedCount / LEARNING_STAGES.length) * 100);
 
   function renderStageCard(stage: LearningStage) {
     const progress = progressList.find((p) => p.stageId === stage.id);
@@ -98,21 +103,37 @@ export function LearnPage({
 
   return (
     <div className="space-y-5">
-      {/* Header summary */}
-      <header className="flex items-end justify-between gap-2">
-        <div>
-          <p className="text-xs font-bold tracking-wider text-[var(--accent-primary)]">
-            SNOWBOARD SELF-COACH
-          </p>
-          <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
-            單板學習地圖
-          </h1>
-        </div>
-        <div className="surface-card rounded-xl px-3 py-1.5 text-right">
-          <div className="text-[11px] text-[var(--text-secondary)]">已通關</div>
-          <div className="text-sm font-extrabold text-[var(--accent-primary)]">
-            {completedCount} / {LEARNING_STAGES.length}
+      {/* Header summary with Rider Rank & slim progress bar */}
+      <header className="space-y-2.5">
+        <div className="flex items-end justify-between gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold tracking-wider text-[var(--accent-primary)]">
+              SNOWBOARD SELF-COACH
+            </p>
+            <h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-[var(--text-primary)]">
+              單板學習地圖
+            </h1>
           </div>
+          <div
+            id="rider-rank-badge"
+            className="surface-card shrink-0 rounded-xl px-3 py-1.5 text-right"
+          >
+            <div className="text-[11px] font-bold text-[var(--accent-primary)]">
+              {riderRank.badgeEmoji} Lv.{riderRank.level} {riderRank.title}
+            </div>
+            <div className="text-xs font-extrabold text-[var(--text-primary)]">
+              通關 {completedCount} / {LEARNING_STAGES.length}
+            </div>
+          </div>
+        </div>
+        <div
+          aria-label={`學習進度 ${progressPercent}%`}
+          className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-surface-elevated)]"
+        >
+          <div
+            className="h-full rounded-full bg-[var(--accent-primary)] transition-[width] duration-300 ease-out"
+            style={{ width: `${Math.max(4, progressPercent)}%` }}
+          />
         </div>
       </header>
 

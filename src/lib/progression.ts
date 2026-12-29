@@ -94,6 +94,9 @@ export function evaluateProgression(
 
     if (progress.status !== 'locked' && allChecked) {
       progress.status = 'completed';
+      if (!progress.completedAt) {
+        progress.completedAt = now;
+      }
     } else if (progress.status === 'completed' && !allChecked) {
       progress.status = 'unlocked';
     }
@@ -204,3 +207,29 @@ export function resolveDailyChallenge(
     drill: picked.drill,
   };
 }
+
+export interface RiderRank {
+  level: number;
+  title: string;
+  badgeEmoji: string;
+  nextMilestone: number | null;
+}
+
+const RIDER_RANKS: { minCompleted: number; rank: RiderRank }[] = [
+  { minCompleted: 8, rank: { level: 6, title: '全山雪地制霸', badgeEmoji: '👑', nextMilestone: null } },
+  { minCompleted: 6, rank: { level: 5, title: '刻滑雕刻師', badgeEmoji: '⚡', nextMilestone: 8 } },
+  { minCompleted: 4, rank: { level: 4, title: '紅線控速手', badgeEmoji: '🏔️', nextMilestone: 6 } },
+  { minCompleted: 2, rank: { level: 3, title: 'S-Turn 玩家', badgeEmoji: '🏂', nextMilestone: 4 } },
+  { minCompleted: 1, rank: { level: 2, title: '落葉飄高手', badgeEmoji: '❄️', nextMilestone: 2 } },
+  { minCompleted: 0, rank: { level: 1, title: '推坡小企鵝', badgeEmoji: '🐧', nextMilestone: 1 } },
+];
+
+export function getRiderRank(completedCount: number): RiderRank {
+  for (const entry of RIDER_RANKS) {
+    if (completedCount >= entry.minCompleted) {
+      return entry.rank;
+    }
+  }
+  return RIDER_RANKS[RIDER_RANKS.length - 1].rank;
+}
+
