@@ -4,10 +4,12 @@ import {
   CelebrationModal,
   type CelebrationPayload,
 } from './components/CelebrationModal';
+import { CourseCardModal } from './components/CourseCardModal';
 import { FeedbackToast } from './components/FeedbackToast';
 import { OfflineBanner } from './components/OfflineBanner';
 import { PhrasebookModal } from './components/PhrasebookModal';
 import { StageDetailModal } from './components/StageDetailModal';
+import { getCourseCardById } from './data/snowSenseiCourse';
 import { getStageById } from './data/stages';
 import {
   clearAllDatabaseData,
@@ -28,9 +30,12 @@ import {
 import { pickEncouragement, triggerHaptic } from './lib/feedback';
 import {
   clearLocalPreferences,
+  DEFAULT_COURSE_PROGRESS,
   DEFAULT_PREFERENCES,
+  loadCourseStudyProgress,
   loadDailyChallengeState,
   loadPreferences,
+  saveCourseStudyProgress,
   saveDailyChallengeState,
   savePreferences,
 } from './lib/preferences';
@@ -47,6 +52,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import type {
   ActiveTab,
   AppPreferences,
+  CourseStudyProgress,
   DailyChallengeState,
   ExperiencePreset,
   ExportBackupPayload,
@@ -71,7 +77,10 @@ export function App() {
   const [dailyState, setDailyState] = useState<DailyChallengeState | null>(() =>
     loadDailyChallengeState()
   );
+  const [courseStudyProgress, setCourseStudyProgress] =
+    useState<CourseStudyProgress>(() => loadCourseStudyProgress());
   const [openStageId, setOpenStageId] = useState<StageId | null>(null);
+  const [openCourseCardId, setOpenCourseCardId] = useState<string | null>(null);
   const [phrasebookOpen, setPhrasebookOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<CelebrationPayload | null>(null);
@@ -378,6 +387,68 @@ export function App() {
     void deleteAnalysisRecord(id);
   }
 
+  function handleOpenCourseCard(cardId: string) {
+    setOpenCourseCardId(cardId);
+    const next: CourseStudyProgress = {
+      ...courseStudyProgress,
+      lastOpenedCardId: cardId,
+      updatedAt: new Date().toISOString(),
+    };
+    setCourseStudyProgress(next);
+    saveCourseStudyProgress(next);
+  }
+
+  function handleToggleCourseUnitComplete(unitKey: string) {
+    const exists = courseStudyProgress.completedUnitKeys.includes(unitKey);
+    const nextKeys = exists
+      ? courseStudyProgress.completedUnitKeys.filter((k) => k !== unitKey)
+      : [...courseStudyProgress.completedUnitKeys, unitKey];
+    const next: CourseStudyProgress = {
+      ...courseStudyProgress,
+      completedUnitKeys: nextKeys,
+      updatedAt: new Date().toISOString(),
+    };
+    setCourseStudyProgress(next);
+    saveCourseStudyProgress(next);
+
+    if (!exists) {
+      triggerHaptic(20, preferences.reduceMotion);
+      showToast('✅ 單元打卡完成！離全山制霸又近一步');
+    }
+  }
+
+  function handleToggleCourseFixedMistake(mistakeId: string) {
+    const exists = courseStudyProgress.fixedMistakeIds.includes(mistakeId);
+    const nextIds = exists
+      ? courseStudyProgress.fixedMistakeIds.filter((id) => id !== mistakeId)
+      : [...courseStudyProgress.fixedMistakeIds, mistakeId];
+    const next: CourseStudyProgress = {
+      ...courseStudyProgress,
+      fixedMistakeIds: nextIds,
+      updatedAt: new Date().toISOString(),
+    };
+    setCourseStudyProgress(next);
+    saveCourseStudyProgress(next);
+
+    if (!exists) {
+      triggerHaptic(25, preferences.reduceMotion);
+      showToast('🏅 已掌握這項錯誤修正！上雪道記得用出來');
+    }
+  }
+
+  function handleSaveCourseCardNote(cardId: string, note: string) {
+    const next: CourseStudyProgress = {
+      ...courseStudyProgress,
+      notesByCard: {
+        ...courseStudyProgress.notesByCard,
+        [cardId]: note,
+      },
+      updatedAt: new Date().toISOString(),
+    };
+    setCourseStudyProgress(next);
+    saveCourseStudyProgress(next);
+  }
+
   function handleExportBackup(): ExportBackupPayload {
     return {
       version: 1,
@@ -387,6 +458,7 @@ export function App() {
       savedVideos,
       rideLogs,
       analysisRecords,
+      courseStudyProgress,
     };
   }
 
@@ -399,6 +471,10 @@ export function App() {
     });
     if (payload.preferences) {
       setPreferences(payload.preferences);
+    }
+    if (payload.courseStudyProgress) {
+      setCourseStudyProgress(payload.courseStudyProgress);
+      saveCourseStudyProgress(payload.courseStudyProgress);
     }
     setProgressList(
       evaluateProgression(payload.stageProgress, payload.rideLogs ?? [])
@@ -420,11 +496,15 @@ export function App() {
     setRideLogs([]);
     setAnalysisRecords([]);
     setDailyState(null);
+    setCourseStudyProgress({ ...DEFAULT_COURSE_PROGRESS });
   }
 
   const openStage = openStageId ? getStageById(openStageId) : null;
   const openStageProgress = openStageId
     ? progressList.find((p) => p.stageId === openStageId) ?? progressList[0]
+    : null;
+  const openCourseCard = openCourseCardId
+    ? getCourseCardById(openCourseCardId) ?? null
     : null;
 
   return (
@@ -437,9 +517,11 @@ export function App() {
             progressList={progressList}
             dailyChallenge={dailyChallenge}
             onboardingCompleted={preferences.onboardingCompleted}
+            courseStudyProgress={courseStudyProgress}
             onSelectPreset={handleSelectPreset}
             onToggleDailyChallenge={handleToggleDailyChallenge}
             onOpenStage={setOpenStageId}
+            onOpenCourseCard={handleOpenCourseCard}
             onOpenPhrasebook={() => setPhrasebookOpen(true)}
           />
         )}
@@ -492,6 +574,22 @@ export function App() {
           onManualUnlock={handleManualUnlock}
           onAddCustomVideo={handleAddCustomVideo}
           onDeleteCustomVideo={handleDeleteCustomVideo}
+        />
+      )}
+
+      {openCourseCard && (
+        <CourseCardModal
+          card={openCourseCard}
+          studyProgress={courseStudyProgress}
+          isOnline={isOnline}
+          onClose={() => setOpenCourseCardId(null)}
+          onToggleUnitComplete={handleToggleCourseUnitComplete}
+          onToggleFixedMistake={handleToggleCourseFixedMistake}
+          onSaveCardNote={handleSaveCourseCardNote}
+          onJumpToStage={(stageId) => {
+            setOpenCourseCardId(null);
+            setOpenStageId(stageId);
+          }}
         />
       )}
 

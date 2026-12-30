@@ -182,6 +182,63 @@ export interface AppPreferences {
 
 export type ActiveTab = 'learn' | 'analyze' | 'log' | 'settings';
 
+// ==========================================
+// 6. Snow Sensei 課程隨堂教材卡片（離線可用）
+// ==========================================
+export type CourseDiagramKey =
+  | 'gear-fit'
+  | 'dbs-stance'
+  | 'falling-leaf'
+  | 'c-to-s-turn'
+  | 'unweighting-trio'
+  | 'terrain-tactics'
+  | 'style-trio'
+  | 'offseason-training'
+  | 'carving-setup'
+  | 'carving-styles';
+
+export interface CourseLessonSegment {
+  time: string;
+  label: string;
+}
+
+export interface CourseUnitSummary {
+  key: string; // 例如 "ch2-u1"
+  unitNo: number;
+  title: string;
+  duration: string;
+  segments: CourseLessonSegment[];
+}
+
+export interface CourseCard {
+  id: string;
+  order: number;
+  chapterNo: number;
+  chapterTitle: string;
+  planTier: 'standard' | 'carving_addon';
+  title: string;
+  subtitle: string;
+  totalMinutes: number;
+  goal: string;
+  coachCue: string;
+  diagramKey: CourseDiagramKey;
+  diagramCaption: string;
+  keyPoints: string[];
+  mistakes: StageMistake[];
+  drills: StageDrill[];
+  units: CourseUnitSummary[];
+  relatedStageIds: StageId[];
+  sourceUrl: string;
+}
+
+export interface CourseStudyProgress {
+  completedUnitKeys: string[];
+  fixedMistakeIds: string[];
+  notesByCard: Record<string, string>;
+  lastOpenedCardId?: string;
+  updatedAt: string;
+}
+
 export interface ExportBackupPayload {
   version: 1;
   exportedAt: string;
@@ -190,4 +247,5 @@ export interface ExportBackupPayload {
   savedVideos: SavedYouTubeVideo[];
   rideLogs: RideSessionLog[];
   analysisRecords: MotionAnalysisRecord[];
+  courseStudyProgress?: CourseStudyProgress;
 }

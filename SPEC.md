@@ -1,6 +1,6 @@
 # 單板滑雪自學與動作分析 Web App（PWA）— 系統規格書（SPEC.md）
 
-> **文件狀態**：v1.2（Phase 1 + 趣味性優化 #1、#2、#4、#5 已實作並部署至 GitHub Pages）  
+> **文件狀態**：v1.3（Phase 1 + 趣味性優化 #1、#2、#4、#5 + Snow Sensei 隨堂教材專區已實作）  
 > **線上網址**：https://upupsheep.github.io/snowboard-self-coach/  
 > **目標平台**：Mobile-First PWA（預留未來透過 Capacitor / TWA 封裝為 iOS / Android App 之架構彈性）  
 > **核心原則**：先求雪場真實可用、離線穩定、不造假影片與 AI 精準度；第一階段純前端 + 本地儲存，不引入登入或付費後端。
@@ -30,6 +30,7 @@
   - **基礎回溫區（Stage 1–4）**：落葉飄 → J Turn → C Turn → S Turn 基礎換刃（有基礎者可一鍵開啟「複習回溫模式」，直接解鎖 1–4 並進入進階區）。
   - **進階突破區（Stage 5–8）**：關彎控速與紅線適應 → 動能換刃與上下引伸 → 基礎刻滑入門 → 反腳與平花趣味入門。
 - **教材卡片**：每階段包含學習重點、常見錯誤與秘訣（含一鍵「排雷徽章」收集）、練習 Drill、社群精選已驗證官方 YouTube 教學影片與使用者自訂影片綁定。
+- **Snow Sensei 隨堂教室專區（方案 A）**：依學籽《Snow Sensei 滑雪進步全攻略》（標準版＋Carving 進階，6 章 39 單元）整理之 10 張離線教材卡片，內建原創向量關鍵動作圖解（含可互動切換三種減壓曲線與三大刻滑流派固定器角度）、Perry 叔叔隨堂口訣、單元時間軸打卡、隨堂筆記、關聯階段跳轉與原課程頁連結。
 - **AI 動作分析 MVP**：選取/上傳短影片 → 瀏覽器端抽關鍵影格 + 姿態骨架偵測（透過可替換 `PoseProvider` 介面）→ 產出 **3 點可執行檢核卡** + 低信心度/角度不佳警示與重拍引導。
 - **輕量遊戲化與趣味實戰（#1、#2、#4、#5）**：
   - **#1 雪道段位與通關慶祝**：Lv.1 推坡小企鵝 → Lv.6 全山雪地制霸稱號、進度條、階段全通關飄雪慶祝彈窗。
@@ -394,6 +395,7 @@ export interface AppPreferences {
     │   └── domain.ts                       # 第 5 節定義之完整資料模型
     ├── data/
     │   ├── stages.ts                       # 8 大單板學習階段繁中教材與 27 支已驗證官方影片
+    │   ├── snowSenseiCourse.ts             # Snow Sensei 6 章 39 單元（10 張隨堂教材卡片）
     │   ├── resortPhrases.ts                # 日本雪場 12 句離線急救日語資料（#4）
     │   └── moodTags.ts                     # 6 個滑行體感 Emoji 快捷標籤（#5）
     ├── lib/
@@ -415,6 +417,8 @@ export interface AppPreferences {
     │   ├── FeedbackToast.tsx               # 頂部自動消失雪友鼓勵 Toast（#2）
     │   ├── PhrasebookModal.tsx             # 日本雪場日語清單與全螢幕大字看板（#4）
     │   ├── StageDetailModal.tsx            # 階段教材、排雷徽章鈕（#5）、影片、自評與筆記
+    │   ├── CoursePoseDiagram.tsx           # 10 組離線原創 SVG 關鍵動作藍圖（含互動切換）
+    │   ├── CourseCardModal.tsx             # Snow Sensei 隨堂教室彈窗（重點、課綱打卡、隨堂筆記）
     │   ├── RideLogForm.tsx                 # 滑行打卡與 Emoji 快捷標籤表單（#5）
     │   ├── PrePostCompareCard.tsx          # 滑行前後自評對照卡與體感標籤（#5）
     │   └── AnalysisResultCard.tsx          # 3 點檢核卡、低信心度警示與影格縮圖
