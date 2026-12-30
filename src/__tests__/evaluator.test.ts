@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateSnowboardPose } from '../lib/analysis/evaluator';
+import {
+  calculateAngleDeg,
+  calculateAngleDeg3D,
+  evaluateSnowboardPose,
+} from '../lib/analysis/evaluator';
 import {
   POSE_IDX,
   type FramePoseDetection,
@@ -66,5 +70,61 @@ describe('QualityGate and 3-point snowboard pose evaluator', () => {
     expect(result.checks).toHaveLength(3);
     expect(result.checks[0].status).toBe('good');
     expect(result.checks[1].status).toBe('good');
+    expect(result.diagnostics?.kneeAngleMode).toBe('2d');
+  });
+
+  it('uses 3D worldLandmarks to measure depth-axis knee flexion accurately when 2D projection looks straight', () => {
+    // Front-facing camera: knee bends forward in Z (depth), while X/Y aligns vertically (2D = 180°)
+    const hip = { x: 0, y: 0, z: 0, visibility: 0.95 };
+    const knee = { x: 0, y: 0.4, z: -0.14, visibility: 0.95 };
+    const ankle = { x: 0, y: 0.8, z: 0, visibility: 0.95 };
+
+    expect(calculateAngleDeg(hip, knee, ankle)).toBeCloseTo(180, 1);
+    const angle3D = calculateAngleDeg3D(hip, knee, ankle);
+    expect(angle3D).toBeGreaterThan(135);
+    expect(angle3D).toBeLessThan(150);
+
+    const makeWorldPose = (kneeZOffset: number): PoseLandmark[] => {
+      const pts: PoseLandmark[] = Array.from({ length: 33 }, () => ({
+        x: 0,
+        y: 0,
+        z: 0,
+        visibility: 0.92,
+      }));
+      pts[POSE_IDX.LEFT_HIP] = { x: -0.12, y: 0, z: 0, visibility: 0.92 };
+      pts[POSE_IDX.RIGHT_HIP] = { x: 0.12, y: 0, z: 0, visibility: 0.92 };
+      pts[POSE_IDX.LEFT_KNEE] = { x: -0.12, y: 0.42, z: kneeZOffset, visibility: 0.92 };
+      pts[POSE_IDX.RIGHT_KNEE] = { x: 0.12, y: 0.42, z: kneeZOffset, visibility: 0.92 };
+      pts[POSE_IDX.LEFT_ANKLE] = { x: -0.12, y: 0.84, z: 0, visibility: 0.92 };
+      pts[POSE_IDX.RIGHT_ANKLE] = { x: 0.12, y: 0.84, z: 0, visibility: 0.92 };
+      return pts;
+    };
+
+    // 2D landmarks look completely straight (kneeOffset: 0), but 3D worldLandmarks have ~35° flexion
+    const flexedDetections: FramePoseDetection[] = Array.from({ length: 8 }, (_, idx) => ({
+      timestampSec: idx + 1,
+      landmarks: makePose({ visibility: 0.92, heightScale: 0.55, kneeOffset: 0 }),
+      worldLandmarks: makeWorldPose(-0.14),
+    }));
+
+    const flexedResult = evaluateSnowboardPose(flexedDetections, 9, 'stage-4-s-turn');
+    expect(flexedResult.qualityReport.isReliable).toBe(true);
+    expect(flexedResult.diagnostics?.kneeAngleMode).toBe('3d');
+    expect(flexedResult.diagnostics?.avgKneeAngle2DDeg).toBeGreaterThan(175);
+    expect(flexedResult.diagnostics?.avgKneeAngle3DDeg).toBeLessThan(150);
+    expect(flexedResult.checks[0].status).toBe('good');
+
+    // Truly straight legs in 3D (> 160°) must still trigger 'adjust'
+    const straightDetections: FramePoseDetection[] = Array.from({ length: 8 }, (_, idx) => ({
+      timestampSec: idx + 1,
+      landmarks: makePose({ visibility: 0.92, heightScale: 0.55, kneeOffset: 0 }),
+      worldLandmarks: makeWorldPose(-0.02),
+    }));
+
+    const straightResult = evaluateSnowboardPose(straightDetections, 9, 'stage-4-s-turn');
+    expect(straightResult.qualityReport.isReliable).toBe(true);
+    expect(straightResult.diagnostics?.kneeAngleMode).toBe('3d');
+    expect(straightResult.diagnostics?.avgKneeAngle3DDeg).toBeGreaterThan(165);
+    expect(straightResult.checks[0].status).toBe('adjust');
   });
 });

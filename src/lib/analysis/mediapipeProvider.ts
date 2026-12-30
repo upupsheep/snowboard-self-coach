@@ -1,15 +1,27 @@
-import type { PoseLandmark, PoseProvider } from './poseProvider';
+import type { PoseDetectionResult, PoseLandmark, PoseProvider } from './poseProvider';
 
 const WASM_ROOT =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm';
 const MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task';
 
+type RawLandmark = { x: number; y: number; z: number; visibility?: number };
+
+function mapLandmarks(raw: RawLandmark[]): PoseLandmark[] {
+  return raw.map((pt) => ({
+    x: pt.x,
+    y: pt.y,
+    z: pt.z,
+    visibility: typeof pt.visibility === 'number' ? pt.visibility : 0.5,
+  }));
+}
+
 export class MediaPipePoseProvider implements PoseProvider {
   readonly name = 'mediapipe-pose-lite';
   private landmarker: {
     detect: (image: HTMLCanvasElement) => {
-      landmarks?: Array<Array<{ x: number; y: number; z: number; visibility?: number }>>;
+      landmarks?: Array<Array<RawLandmark>>;
+      worldLandmarks?: Array<Array<RawLandmark>>;
     };
     close: () => void;
   } | null = null;
@@ -35,7 +47,7 @@ export class MediaPipePoseProvider implements PoseProvider {
     });
   }
 
-  async detectImage(source: HTMLCanvasElement): Promise<PoseLandmark[] | null> {
+  async detectImage(source: HTMLCanvasElement): Promise<PoseDetectionResult | null> {
     if (!this.landmarker) {
       throw new Error('PoseLandmarker 尚未初始化');
     }
@@ -44,12 +56,17 @@ export class MediaPipePoseProvider implements PoseProvider {
     if (!firstPose || firstPose.length < 29) {
       return null;
     }
-    return firstPose.map((pt) => ({
-      x: pt.x,
-      y: pt.y,
-      z: pt.z,
-      visibility: typeof pt.visibility === 'number' ? pt.visibility : 0.5,
-    }));
+
+    const firstWorldPose = result.worldLandmarks?.[0];
+    const worldLandmarks =
+      firstWorldPose && firstWorldPose.length >= 29
+        ? mapLandmarks(firstWorldPose)
+        : undefined;
+
+    return {
+      landmarks: mapLandmarks(firstPose),
+      worldLandmarks,
+    };
   }
 
   dispose(): void {

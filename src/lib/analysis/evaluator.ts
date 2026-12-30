@@ -25,6 +25,24 @@ const CORE_INDICES = [
   POSE_IDX.RIGHT_ANKLE,
 ] as const;
 
+/**
+ * 3D world-space knee internal angle threshold (degrees, where 180° = fully straight leg).
+ *
+ * Biomechanical rationale for snowboarding (CASI basic athletic stance):
+ * - Typical active riding stance maintains ~20°–45° of knee flexion (internal hip–knee–ankle
+ *   angle ~135°–160°), briefly extending near ~155°–160° during turn-transition unweighting
+ *   and flexing down to ~115°–140° through turn apex / pressure absorption.
+ * - An average 3D internal angle > 160° (< 20° true flexion across the sampled turn cycle)
+ *   genuinely indicates a stiff, straight-legged stance that lacks shock absorption, without
+ *   the front/back camera foreshortening artifacts inherent to 2D image-plane projection.
+ */
+export const KNEE_STRAIGHT_THRESHOLD_3D_DEG = 160;
+
+/**
+ * Legacy 2D image-projection fallback threshold when 3D worldLandmarks are unavailable.
+ */
+export const KNEE_STRAIGHT_THRESHOLD_2D_DEG = 165;
+
 export function calculateAngleDeg(
   a: PoseLandmark,
   b: PoseLandmark,
@@ -37,6 +55,29 @@ export function calculateAngleDeg(
   const dot = abX * cbX + abY * cbY;
   const magAB = Math.hypot(abX, abY);
   const magCB = Math.hypot(cbX, cbY);
+  if (magAB === 0 || magCB === 0) return 180;
+  const cos = Math.min(1, Math.max(-1, dot / (magAB * magCB)));
+  return (Math.acos(cos) * 180) / Math.PI;
+}
+
+/**
+ * Computes the true 3D internal angle (in degrees) at vertex `b` formed by vectors `b->a` and `b->c`.
+ * Intended for metric 3D coordinates such as MediaPipe PoseLandmarker `worldLandmarks`.
+ */
+export function calculateAngleDeg3D(
+  a: PoseLandmark,
+  b: PoseLandmark,
+  c: PoseLandmark
+): number {
+  const abX = a.x - b.x;
+  const abY = a.y - b.y;
+  const abZ = a.z - b.z;
+  const cbX = c.x - b.x;
+  const cbY = c.y - b.y;
+  const cbZ = c.z - b.z;
+  const dot = abX * cbX + abY * cbY + abZ * cbZ;
+  const magAB = Math.hypot(abX, abY, abZ);
+  const magCB = Math.hypot(cbX, cbY, cbZ);
   if (magAB === 0 || magCB === 0) return 180;
   const cos = Math.min(1, Math.max(-1, dot / (magAB * magCB)));
   return (Math.acos(cos) * 180) / Math.PI;
@@ -71,9 +112,17 @@ export function computeFrameStats(landmarks: PoseLandmark[] | null): {
   };
 }
 
+export interface EvaluationDiagnostics {
+  kneeAngleMode: '3d' | '2d';
+  avgKneeAngleDeg: number;
+  avgKneeAngle2DDeg: number;
+  avgKneeAngle3DDeg?: number;
+}
+
 export interface EvaluationOutput {
   qualityReport: MotionAnalysisRecord['qualityReport'];
   checks: ActionableCheckItem[];
+  diagnostics?: EvaluationDiagnostics;
 }
 
 /**
@@ -168,23 +217,39 @@ export function evaluateSnowboardPose(
   }
 
   // Compute interpretable biomechanical indicators across valid frames
-  const kneeAngles: number[] = [];
+  const kneeAngles2D: number[] = [];
+  const kneeAngles3D: number[] = [];
   const shoulderHipTiltDiffs: number[] = [];
   const hipNormalizedYs: number[] = [];
 
   for (const frame of validFrames) {
     const lm = frame.landmarks!;
-    const leftKnee = calculateAngleDeg(
+    const leftKnee2D = calculateAngleDeg(
       lm[POSE_IDX.LEFT_HIP],
       lm[POSE_IDX.LEFT_KNEE],
       lm[POSE_IDX.LEFT_ANKLE]
     );
-    const rightKnee = calculateAngleDeg(
+    const rightKnee2D = calculateAngleDeg(
       lm[POSE_IDX.RIGHT_HIP],
       lm[POSE_IDX.RIGHT_KNEE],
       lm[POSE_IDX.RIGHT_ANKLE]
     );
-    kneeAngles.push((leftKnee + rightKnee) / 2);
+    kneeAngles2D.push((leftKnee2D + rightKnee2D) / 2);
+
+    const wlm = frame.worldLandmarks;
+    if (wlm && wlm.length >= 29) {
+      const leftKnee3D = calculateAngleDeg3D(
+        wlm[POSE_IDX.LEFT_HIP],
+        wlm[POSE_IDX.LEFT_KNEE],
+        wlm[POSE_IDX.LEFT_ANKLE]
+      );
+      const rightKnee3D = calculateAngleDeg3D(
+        wlm[POSE_IDX.RIGHT_HIP],
+        wlm[POSE_IDX.RIGHT_KNEE],
+        wlm[POSE_IDX.RIGHT_ANKLE]
+      );
+      kneeAngles3D.push((leftKnee3D + rightKnee3D) / 2);
+    }
 
     const shoulderSlope = Math.abs(
       lm[POSE_IDX.LEFT_SHOULDER].y - lm[POSE_IDX.RIGHT_SHOULDER].y
@@ -201,8 +266,17 @@ export function evaluateSnowboardPose(
     hipNormalizedYs.push(relativeHipHeight);
   }
 
-  const avgKneeAngle =
-    kneeAngles.reduce((s, v) => s + v, 0) / Math.max(1, kneeAngles.length);
+  const avgKneeAngle2D =
+    kneeAngles2D.reduce((s, v) => s + v, 0) / Math.max(1, kneeAngles2D.length);
+  const use3DKnee = kneeAngles3D.length > 0;
+  const avgKneeAngle3D = use3DKnee
+    ? kneeAngles3D.reduce((s, v) => s + v, 0) / kneeAngles3D.length
+    : undefined;
+  const avgKneeAngle = use3DKnee ? avgKneeAngle3D! : avgKneeAngle2D;
+  const kneeThreshold = use3DKnee
+    ? KNEE_STRAIGHT_THRESHOLD_3D_DEG
+    : KNEE_STRAIGHT_THRESHOLD_2D_DEG;
+
   const avgTiltDiff =
     shoulderHipTiltDiffs.reduce((s, v) => s + v, 0) /
     Math.max(1, shoulderHipTiltDiffs.length);
@@ -211,9 +285,9 @@ export function evaluateSnowboardPose(
       ? Math.max(...hipNormalizedYs) - Math.min(...hipNormalizedYs)
       : 0;
 
-  // Check 1: Knee Flexion
+  // Check 1: Knee Flexion (prefers 3D worldLandmarks to avoid front/back camera projection bias)
   const kneeCheck: ActionableCheckItem =
-    avgKneeAngle > 165
+    avgKneeAngle > kneeThreshold
       ? {
           id: 'check-knee',
           title: '1. 膝蓋緩衝與基本站姿',
@@ -300,5 +374,11 @@ export function evaluateSnowboardPose(
       reshootTips: DEFAULT_RESHOOT_TIPS,
     },
     checks: [kneeCheck, torsoCheck, rhythmCheck],
+    diagnostics: {
+      kneeAngleMode: use3DKnee ? '3d' : '2d',
+      avgKneeAngleDeg: avgKneeAngle,
+      avgKneeAngle2DDeg: avgKneeAngle2D,
+      avgKneeAngle3DDeg: avgKneeAngle3D,
+    },
   };
 }

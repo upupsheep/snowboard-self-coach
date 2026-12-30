@@ -5,15 +5,23 @@ export interface PoseLandmark {
   visibility: number; // 0..1 confidence
 }
 
+export interface PoseDetectionResult {
+  landmarks: PoseLandmark[];
+  /** Optional 3D real-world coordinates in meters (hip-centered), when supported by the provider. */
+  worldLandmarks?: PoseLandmark[];
+}
+
 export interface FramePoseDetection {
   timestampSec: number;
   landmarks: PoseLandmark[] | null;
+  /** Optional 3D real-world coordinates in meters (hip-centered), used for view-invariant joint angles. */
+  worldLandmarks?: PoseLandmark[] | null;
 }
 
 export interface PoseProvider {
   readonly name: string;
   init(onStatus?: (message: string) => void): Promise<void>;
-  detectImage(source: HTMLCanvasElement): Promise<PoseLandmark[] | null>;
+  detectImage(source: HTMLCanvasElement): Promise<PoseDetectionResult | null>;
   dispose(): void;
 }
 

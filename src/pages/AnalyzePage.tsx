@@ -111,12 +111,15 @@ export function AnalyzePage({
       for (let i = 0; i < extracted.frames.length; i += 1) {
         const frame = extracted.frames[i];
         setStatusMessage(`正在偵測骨架姿態 (${i + 1}/${extracted.frames.length})...`);
-        const landmarks = await providerRef.current.detectImage(frame.canvas);
+        const detection = await providerRef.current.detectImage(frame.canvas);
+        const landmarks = detection?.landmarks ?? null;
+        const worldLandmarks = detection?.worldLandmarks ?? null;
         const stats = computeFrameStats(landmarks);
 
         detections.push({
           timestampSec: frame.timestampSec,
           landmarks,
+          worldLandmarks,
         });
 
         keyframes.push({
@@ -132,6 +135,10 @@ export function AnalyzePage({
         extracted.meta.durationSec,
         stageId
       );
+
+      if (evaluation.diagnostics) {
+        console.info('[SnowboardPoseAnalysis]', file.name, evaluation.diagnostics);
+      }
 
       const id =
         typeof crypto !== 'undefined' && 'randomUUID' in crypto
