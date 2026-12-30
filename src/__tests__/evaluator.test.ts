@@ -52,6 +52,7 @@ describe('QualityGate and 3-point snowboard pose evaluator', () => {
     expect(result.qualityReport.reshootTips.length).toBeGreaterThan(0);
     expect(result.checks).toHaveLength(3);
     expect(result.checks.every((c) => c.status === 'unclear')).toBe(true);
+    expect(result.checks.every((c) => c.metric === undefined)).toBe(true);
   });
 
   it('produces 3 actionable checks when pose detection meets QualityGate thresholds', () => {
@@ -71,6 +72,10 @@ describe('QualityGate and 3-point snowboard pose evaluator', () => {
     expect(result.checks[0].status).toBe('good');
     expect(result.checks[1].status).toBe('good');
     expect(result.diagnostics?.kneeAngleMode).toBe('2d');
+    expect(result.checks.every((c) => c.metric !== undefined)).toBe(true);
+    // Stage 6 (dynamic) uses dynamic rhythm Green Zone (>= 6%)
+    expect(result.checks[2].metric?.greenMin).toBe(6);
+    expect(result.checks[2].metric?.rangeLabel).toContain('動能綠區');
   });
 
   it('uses 3D worldLandmarks to measure depth-axis knee flexion accurately when 2D projection looks straight', () => {
@@ -113,6 +118,11 @@ describe('QualityGate and 3-point snowboard pose evaluator', () => {
     expect(flexedResult.diagnostics?.avgKneeAngle2DDeg).toBeGreaterThan(175);
     expect(flexedResult.diagnostics?.avgKneeAngle3DDeg).toBeLessThan(150);
     expect(flexedResult.checks[0].status).toBe('good');
+    expect(flexedResult.checks[0].metric?.greenMin).toBe(20);
+    expect(flexedResult.checks[0].metric?.value).toBeGreaterThanOrEqual(30);
+    // Stage 4 (stable) uses stable rhythm Green Zone (<= 22%)
+    expect(flexedResult.checks[2].metric?.greenMax).toBe(22);
+    expect(flexedResult.checks[2].metric?.rangeLabel).toContain('穩定綠區');
 
     // Truly straight legs in 3D (> 160°) must still trigger 'adjust'
     const straightDetections: FramePoseDetection[] = Array.from({ length: 8 }, (_, idx) => ({

@@ -285,6 +285,19 @@ export function evaluateSnowboardPose(
       ? Math.max(...hipNormalizedYs) - Math.min(...hipNormalizedYs)
       : 0;
 
+  // Intuitive rounded metrics for Green Zone visual bars (no fake decimals)
+  const kneeFlexionDeg = Math.max(0, Math.round(180 - avgKneeAngle));
+  const kneeGreenMin = use3DKnee ? 20 : 15;
+  const kneeMetric = {
+    value: kneeFlexionDeg,
+    scaleMin: 0,
+    scaleMax: 70,
+    greenMin: kneeGreenMin,
+    greenMax: 55,
+    valueLabel: `屈膝約 ${kneeFlexionDeg}°`,
+    rangeLabel: `安全綠區 ${kneeGreenMin}°–55°`,
+  };
+
   // Check 1: Knee Flexion (prefers 3D worldLandmarks to avoid front/back camera projection bias)
   const kneeCheck: ActionableCheckItem =
     avgKneeAngle > kneeThreshold
@@ -294,6 +307,7 @@ export function evaluateSnowboardPose(
           status: 'adjust',
           observation: '多數關鍵影格中雙腿接近打直，遇不平雪面或換刃時較容易失衡。',
           actionCue: '下趟起滑前刻意微屈膝約 20°–30°，感覺脛骨輕靠鞋舌、像避震器一樣有彈性。',
+          metric: kneeMetric,
         }
       : {
           id: 'check-knee',
@@ -301,7 +315,19 @@ export function evaluateSnowboardPose(
           status: 'good',
           observation: '關鍵影格中雙膝保有清楚的彎曲緩衝空間，基礎運動站姿穩定。',
           actionCue: '維持目前的膝蓋彈性，特別在下午亂雪或陡坡換刃時持續用膝蓋吸震。',
+          metric: kneeMetric,
         };
+
+  const torsoTiltPct = Math.max(0, Math.round(avgTiltDiff * 100));
+  const torsoMetric = {
+    value: torsoTiltPct,
+    scaleMin: 0,
+    scaleMax: 20,
+    greenMin: 0,
+    greenMax: 8,
+    valueLabel: `肩髖偏移約 ${torsoTiltPct}%`,
+    rangeLabel: '安全綠區 ≤ 8%',
+  };
 
   // Check 2: Upper-body Stability / Alignment
   const torsoCheck: ActionableCheckItem =
@@ -312,6 +338,7 @@ export function evaluateSnowboardPose(
           status: 'adjust',
           observation: '肩線與骨盆線在部分影格傾角差異較明顯，可能有上半身代償擺動或折腰現象。',
           actionCue: '下趟試著「雙手輕貼褲縫」滑 3 個彎，用視線與前膝帶領轉向、減少手臂亂甩。',
+          metric: torsoMetric,
         }
       : {
           id: 'check-torso',
@@ -319,6 +346,7 @@ export function evaluateSnowboardPose(
           status: 'good',
           observation: '肩線與骨盆線整體協調穩定，沒有出現劇烈甩肩或過度折腰。',
           actionCue: '繼續保持安靜的上半身，讓視線比板頭提早半拍看向「下一個彎」的方向。',
+          metric: torsoMetric,
         };
 
   // Check 3: Stage-aware Vertical Rhythm
@@ -327,8 +355,19 @@ export function evaluateSnowboardPose(
     stageId === 'stage-7-basic-carving' ||
     stageId === 'stage-8-switch-butter';
 
+  const rhythmPct = Math.max(0, Math.round(hipRange * 100));
+
   let rhythmCheck: ActionableCheckItem;
   if (isDynamicStage) {
+    const dynamicMetric = {
+      value: rhythmPct,
+      scaleMin: 0,
+      scaleMax: 35,
+      greenMin: 6,
+      greenMax: 30,
+      valueLabel: `重心起伏約 ${rhythmPct}%`,
+      rangeLabel: '動能綠區 ≥ 6%',
+    };
     rhythmCheck =
       hipRange < 0.06
         ? {
@@ -337,6 +376,7 @@ export function evaluateSnowboardPose(
             status: 'adjust',
             observation: '跨幀骨盆高低變化偏小，換刃過程較偏向固定高度平移。',
             actionCue: '換刃瞬間試著加入「向上引伸減重 → 入彎屈膝下壓」的節奏，長滑道會省力很多。',
+            metric: dynamicMetric,
           }
         : {
             id: 'check-rhythm',
@@ -344,8 +384,18 @@ export function evaluateSnowboardPose(
             status: 'good',
             observation: '跨幀可觀察到明確的重心高低起伏，代表換刃與入彎有做出減壓／加壓節奏。',
             actionCue: '可進一步留意在換刃「過滾落線前」就完成重心轉移，讓出彎銜接更流暢。',
+            metric: dynamicMetric,
           };
   } else {
+    const stableMetric = {
+      value: rhythmPct,
+      scaleMin: 0,
+      scaleMax: 35,
+      greenMin: 0,
+      greenMax: 22,
+      valueLabel: `重心起伏約 ${rhythmPct}%`,
+      rangeLabel: '穩定綠區 ≤ 22%',
+    };
     rhythmCheck =
       hipRange > 0.22
         ? {
@@ -354,6 +404,7 @@ export function evaluateSnowboardPose(
             status: 'adjust',
             observation: '跨幀重心高度起伏較劇烈，可能是遇加速時緊張急站或急蹲。',
             actionCue: '在基礎與控速階段先求「重心平順穩定」，把 60% 重量放心交給前腳。',
+            metric: stableMetric,
           }
         : {
             id: 'check-rhythm',
@@ -361,6 +412,7 @@ export function evaluateSnowboardPose(
             status: 'good',
             observation: '整體重心高度變化平順可控，沒有突然急起急落的失衡跡象。',
             actionCue: '保持這個穩定感，試著在每個彎收尾時多關一點彎來自然控速。',
+            metric: stableMetric,
           };
   }
 

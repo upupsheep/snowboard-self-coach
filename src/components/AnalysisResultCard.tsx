@@ -1,7 +1,26 @@
-import { AlertTriangle, CheckCircle2, HelpCircle, Info, Trash2, Wrench } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  HelpCircle,
+  Info,
+  PlayCircle,
+  Trash2,
+  WifiOff,
+  Wrench,
+} from 'lucide-react';
+import { getGoldenReference } from '../data/goldenReferences';
 import { getStageById } from '../data/stages';
 import { ANALYSIS_DISCLAIMER } from '../lib/analysis/evaluator';
-import type { CheckStatus, MotionAnalysisRecord } from '../types/domain';
+import { buildYouTubeEmbedUrl, buildYouTubeWatchUrl } from '../lib/youtube';
+import type {
+  CheckMetricBar,
+  CheckStatus,
+  MotionAnalysisRecord,
+} from '../types/domain';
 
 interface AnalysisResultCardProps {
   record: MotionAnalysisRecord;
@@ -33,9 +52,66 @@ function StatusBadge({ status }: { status: CheckStatus }) {
   );
 }
 
+function MetricGreenZoneBar({
+  metric,
+  status,
+}: {
+  metric: CheckMetricBar;
+  status: CheckStatus;
+}) {
+  const span = Math.max(1, metric.scaleMax - metric.scaleMin);
+  const clampPct = (v: number) =>
+    Math.min(100, Math.max(0, ((v - metric.scaleMin) / span) * 100));
+
+  const greenLeftPct = clampPct(metric.greenMin);
+  const greenWidthPct = Math.max(4, clampPct(metric.greenMax) - greenLeftPct);
+  const markerPct = clampPct(metric.value);
+
+  return (
+    <div className="space-y-1.5 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+        <span className="font-bold text-[var(--text-primary)]">{metric.valueLabel}</span>
+        <span className="font-semibold text-emerald-300">{metric.rangeLabel}</span>
+      </div>
+      <div
+        className="relative h-2.5 w-full rounded-full border border-[var(--border-subtle)] bg-slate-900/90"
+        role="img"
+        aria-label={`${metric.valueLabel}，${metric.rangeLabel}`}
+      >
+        <div
+          className="absolute inset-y-0 rounded-full bg-emerald-400/40"
+          style={{ left: `${greenLeftPct}%`, width: `${greenWidthPct}%` }}
+        />
+        <div
+          className={`absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-slate-950 shadow ${
+            status === 'good' ? 'bg-emerald-300' : 'bg-orange-400'
+          }`}
+          style={{ left: `${markerPct}%` }}
+        />
+      </div>
+    </div>
+  );
+}
+
 export function AnalysisResultCard({ record, onDelete }: AnalysisResultCardProps) {
   const stage = getStageById(record.stageId);
+  const goldenRef = getGoldenReference(record.stageId);
   const { qualityReport } = record;
+  const [showReference, setShowReference] = useState(false);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
 
   return (
     <article className="surface-card rounded-2xl p-4 space-y-4">
@@ -116,6 +192,9 @@ export function AnalysisResultCard({ record, onDelete }: AnalysisResultCardProps
               </span>
               <StatusBadge status={item.status} />
             </div>
+            {qualityReport.isReliable && item.metric && (
+              <MetricGreenZoneBar metric={item.metric} status={item.status} />
+            )}
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
               {item.observation}
             </p>
@@ -158,6 +237,75 @@ export function AnalysisResultCard({ record, onDelete }: AnalysisResultCardProps
           </div>
         </div>
       )}
+
+      {/* Collapsible Official Standard Reference Card (lazy-loaded on expand) */}
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowReference((prev) => !prev)}
+          aria-expanded={showReference}
+          className="touch-btn flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <PlayCircle className="h-4 w-4 shrink-0 text-[var(--accent-primary)]" />
+            <div className="min-w-0">
+              <div className="truncate text-xs font-bold text-[var(--text-primary)]">
+                對照標準動作示範
+              </div>
+              <div className="truncate text-[11px] text-[var(--text-secondary)]">
+                {goldenRef.sourceBadge} · {goldenRef.channel}
+              </div>
+            </div>
+          </div>
+          {showReference ? (
+            <ChevronUp className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+          ) : (
+            <ChevronDown className="h-4 w-4 shrink-0 text-[var(--text-secondary)]" />
+          )}
+        </button>
+
+        {showReference && (
+          <div className="border-t border-[var(--border-subtle)] p-3 space-y-2.5">
+            <p className="text-xs font-bold text-[var(--text-primary)]">
+              {goldenRef.title}
+            </p>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              觀察重點：{goldenRef.watchFocus}
+            </p>
+
+            {isOnline ? (
+              <div className="space-y-2">
+                <div className="aspect-video w-full overflow-hidden rounded-lg bg-black">
+                  <iframe
+                    src={buildYouTubeEmbedUrl(goldenRef.videoId, goldenRef.startSec)}
+                    title={goldenRef.title}
+                    loading="lazy"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    className="h-full w-full border-0"
+                  />
+                </div>
+                <a
+                  href={buildYouTubeWatchUrl(goldenRef.videoId, goldenRef.startSec)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="touch-btn inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[var(--bg-surface-elevated)] px-3 text-xs font-bold text-sky-300"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>在 YouTube 開啟標準示範</span>
+                </a>
+              </div>
+            ) : (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-500/10 p-2.5 text-xs text-amber-200">
+                <WifiOff className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  目前離線：無法載入示範影片，可先依上方觀察重點對照你的骨架影格。
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Mandatory Disclaimer */}
       <div className="flex items-start gap-2 rounded-xl bg-slate-900/70 p-2.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">

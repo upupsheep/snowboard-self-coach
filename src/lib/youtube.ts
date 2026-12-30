@@ -54,12 +54,23 @@ export function extractYouTubeVideoId(input: string): string | null {
   return null;
 }
 
-export function buildYouTubeEmbedUrl(videoId: string): string {
-  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1`;
+export function buildYouTubeEmbedUrl(videoId: string, startSec?: number): string {
+  const params = new URLSearchParams({
+    rel: '0',
+    modestbranding: '1',
+  });
+  if (typeof startSec === 'number' && Number.isFinite(startSec) && startSec > 0) {
+    params.set('start', String(Math.floor(startSec)));
+  }
+  return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?${params.toString()}`;
 }
 
-export function buildYouTubeWatchUrl(videoId: string): string {
-  return `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+export function buildYouTubeWatchUrl(videoId: string, startSec?: number): string {
+  const base = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+  if (typeof startSec === 'number' && Number.isFinite(startSec) && startSec > 0) {
+    return `${base}&t=${Math.floor(startSec)}s`;
+  }
+  return base;
 }
 
 export function buildYouTubeSearchUrl(query: string): string {

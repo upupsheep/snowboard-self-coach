@@ -362,11 +362,21 @@ export interface AppPreferences {
 4. **AI 動作分析 MVP（Analyze）**：`FrameExtractor`、`PoseProvider`、`MediaPipePoseProvider`（Lazy Load）、`QualityGate` 低信心度警示與重拍引導、`SnowboardRuleEvaluator` 3 點可執行檢核卡。
 5. **驗證與部署**：單元測試、`typecheck`、`build`、`390×844` / `375×812` 手機視埠檢查，並部署至 GitHub Pages。
 
-#### Phase 2：離線體驗深化與分析精細化（待後續需求啟動）
-- 支援影片手動拖曳選取「起滑 / 換刃 / 煞停」三個關鍵時間點（取代全自動均勻抽幀，提升分析準確度）。
+#### Phase 2：離線體驗深化與分析精細化（進行中）
+- ✅ AI 動作分析改用 MediaPipe 3D `worldLandmarks` 計算膝關節屈曲角，消除正面／跟拍 2D 投影誤判。
+- ✅ 提高抽幀解析度上限至 `960px` 並加入行動版「片段起訖時間裁切」UI，改善戶外雪場遠景漏抓。
+- ✅ 階段安全綠區（Green Zone）視覺化與官方標準示範對照卡（詳見獨立規格書 [ai-motion-green-zone-reference.md](docs/specs/ai-motion-green-zone-reference.md)）。
 - 預先快取 MediaPipe WASM / 模型檔至 Cache Storage，達成「雪場完全無網路也能執行 AI 骨架分析」。
-- Regular / Goofy 慣用腳位差異化檢核提示與影片雙畫格對照（本趟 vs. 上趟）。
+- Regular / Goofy 慣用腳位差異化檢核提示與影片雙畫格對照（本趟 vs. 上趟 / Personal Golden）。
 - 提案 #3「今日一招」纜車盲盒抽卡與雪友雙人挑戰（視後續需求加入）。
+
+### 7.3 延伸功能規格索引（Feature Specs）
+
+為維持主規格書精簡並利於多階段 AI 協作，各項進階功能的詳細設計（資料模型差異、邊界條件、驗收標準）採獨立 RFC 風格放置於 `docs/specs/` 目錄下：
+
+| 規格文件 | 主題 | 狀態 |
+| :--- | :--- | :--- |
+| [docs/specs/ai-motion-green-zone-reference.md](docs/specs/ai-motion-green-zone-reference.md) | AI 動作分析「階段安全綠區（Green Zone）」＋「官方標準示範對照卡」 | Implemented（已實作） |
 
 #### Phase 3：原生 App 封裝與可選雲端同步（視需求啟動）
 - 導入 Capacitor 封裝為 iOS / Android App，接原生相簿權限與更穩定的本地檔案儲存。

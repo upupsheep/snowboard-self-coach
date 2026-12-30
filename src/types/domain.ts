@@ -127,12 +127,29 @@ export interface DailyChallengeState {
 // ==========================================
 export type CheckStatus = 'good' | 'adjust' | 'unclear';
 
+export interface CheckMetricBar {
+  /** 約略整數讀值（用於綠區進度條標記點） */
+  value: number;
+  /** 視覺進度條最小值與最大值 */
+  scaleMin: number;
+  scaleMax: number;
+  /** 安全綠區上下界 */
+  greenMin: number;
+  greenMax: number;
+  /** 顯示文案，例如 "屈膝約 28°" */
+  valueLabel: string;
+  /** 綠區說明，例如 "安全綠區 20°–55°" */
+  rangeLabel: string;
+}
+
 export interface ActionableCheckItem {
   id: string;
   title: string;
   status: CheckStatus;
   observation: string;
   actionCue: string;
+  /** 選填：僅於 QualityGate 通過時提供，相容舊版 IndexedDB 紀錄 */
+  metric?: CheckMetricBar;
 }
 
 export interface PoseKeyframeSnapshot {

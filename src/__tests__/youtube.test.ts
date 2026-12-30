@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildYouTubeEmbedUrl,
+  buildYouTubeWatchUrl,
   extractYouTubeVideoId,
 } from '../lib/youtube';
+import { GOLDEN_REFERENCES } from '../data/goldenReferences';
 import { LEARNING_STAGES } from '../data/stages';
 
 describe('youtube URL parser and curated catalog integrity', () => {
@@ -27,10 +29,21 @@ describe('youtube URL parser and curated catalog integrity', () => {
     expect(extractYouTubeVideoId('')).toBeNull();
   });
 
-  it('builds privacy-enhanced youtube-nocookie embed URL', () => {
+  it('builds privacy-enhanced youtube-nocookie embed URL with optional start timestamp', () => {
     expect(buildYouTubeEmbedUrl('DmoE6Zltmf4')).toContain(
       'https://www.youtube-nocookie.com/embed/DmoE6Zltmf4'
     );
+    expect(buildYouTubeEmbedUrl('lfZo8pI1FJE', 95)).toContain('start=95');
+    expect(buildYouTubeWatchUrl('lfZo8pI1FJE', 95)).toContain('&t=95s');
+  });
+
+  it('ensures every golden reference across all 8 stages has a valid 11-char YouTube ID', () => {
+    for (const stage of LEARNING_STAGES) {
+      const ref = GOLDEN_REFERENCES[stage.id];
+      expect(ref).toBeDefined();
+      expect(extractYouTubeVideoId(ref.videoId)).toBe(ref.videoId);
+      expect(ref.startSec).toBeGreaterThanOrEqual(0);
+    }
   });
 
   it('ensures every curated video ID in LEARNING_STAGES is a valid 11-char ID', () => {
