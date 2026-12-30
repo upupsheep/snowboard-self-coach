@@ -1,6 +1,7 @@
 # 單板滑雪自學與動作分析 Web App（PWA）— 系統規格書（SPEC.md）
 
-> **文件狀態**：Draft v1.0（待確認後進入 Phase 1 實作）  
+> **文件狀態**：v1.2（Phase 1 + 趣味性優化 #1、#2、#4、#5 已實作並部署至 GitHub Pages）  
+> **線上網址**：https://upupsheep.github.io/snowboard-self-coach/  
 > **目標平台**：Mobile-First PWA（預留未來透過 Capacitor / TWA 封裝為 iOS / Android App 之架構彈性）  
 > **核心原則**：先求雪場真實可用、離線穩定、不造假影片與 AI 精準度；第一階段純前端 + 本地儲存，不引入登入或付費後端。
 
@@ -18,20 +19,24 @@
 2. **日本戶外雪場（如志賀高原等長滑道、低溫/強反光環境）**
    - **視覺環境**：強日照雪地反光或白霧低能見度，需要深色低眩光底色 + 高對比文字與強調色。
    - **操作環境**：低溫、手指微凍或戴觸控手套，需要大觸控熱區（≥ 48–56px）與單手拇指可達的底部導覽。
-   - **網路環境**：纜車途中或山谷雪道訊號不穩/無訊號，**已解鎖教材、練習筆記、打卡紀錄必須 100% 離線可讀寫**。
+   - **網路環境**：纜車途中或山谷雪道訊號不穩/無訊號，**已解鎖教材、練習筆記、打卡紀錄與日本雪場急救日語卡必須 100% 離線可讀寫**。
 
 ---
 
 ## 2. 功能範疇與邊界（Scope & Non-Goals）
 
-### 2.1 第一階段必做（In Scope）
+### 2.1 第一階段已實作（In Scope）
 - **雙軌循序解鎖學習地圖（共 8 階段，完全依個人節奏自由推進）**：
   - **基礎回溫區（Stage 1–4）**：落葉飄 → J Turn → C Turn → S Turn 基礎換刃（有基礎者可一鍵開啟「複習回溫模式」，直接解鎖 1–4 並進入進階區）。
   - **進階突破區（Stage 5–8）**：關彎控速與紅線適應 → 動能換刃與上下引伸 → 基礎刻滑入門 → 反腳與平花趣味入門。
-- **教材卡片**：每階段包含學習重點、常見錯誤與秘訣、練習 Drill、關聯教學影片清單（嚴禁假造 YouTube ID）。
+- **教材卡片**：每階段包含學習重點、常見錯誤與秘訣（含一鍵「排雷徽章」收集）、練習 Drill、社群精選已驗證官方 YouTube 教學影片與使用者自訂影片綁定。
 - **AI 動作分析 MVP**：選取/上傳短影片 → 瀏覽器端抽關鍵影格 + 姿態骨架偵測（透過可替換 `PoseProvider` 介面）→ 產出 **3 點可執行檢核卡** + 低信心度/角度不佳警示與重拍引導。
-- **輕量遊戲化與紀錄**：階段解鎖條件（含經驗預設與手動跳級）、雪季滑行打卡、「今日一招挑戰」、滑行前後自評對照。
-- **離線與 PWA 基礎**：App Shell 與教材快取、`manifest.webmanifest`、LocalStorage + IndexedDB 本地持久化。
+- **輕量遊戲化與趣味實戰（#1、#2、#4、#5）**：
+  - **#1 雪道段位與通關慶祝**：Lv.1 推坡小企鵝 → Lv.6 全山雪地制霸稱號、進度條、階段全通關飄雪慶祝彈窗。
+  - **#2 勾選微互動與無障礙動態控制**：純 CSS 彈跳微動畫、安全觸覺震動（`navigator.vibrate`）、雪友鼓勵 Toast，支援系統 `prefers-reduced-motion` 與手動「減少動態效果與震動」開關。
+  - **#4 日本雪場大字急救日語卡**：12 句雪場常用日語（裝備、纜車雪道、安全休息），100% 離線可用並支援全螢幕純黑高對比「大字看板」模式。
+  - **#5 滑行體感 Emoji 快捷標籤＋壞習慣排雷徽章**：打卡冷天免打字 Emoji 標籤（滑前／滑後皆可選）＋滑行日記頂部「壞習慣排雷徽章牆」。
+- **離線與 PWA 基礎**：App Shell 與教材快取、`manifest.webmanifest`、LocalStorage + IndexedDB 本地持久化、JSON 備份匯出/匯入，並透過 GitHub Actions 自動部署至 GitHub Pages。
 
 ### 2.2 明確不做（Negative Constraints / Non-Goals）
 - ❌ 第一階段**不接**會員登入、OAuth、雲端資料庫或付費訂閱後端。
@@ -211,6 +216,8 @@ export interface StageProgress {
   checkedItemIds: string[];
   personalNote: string;
   updatedAt: string; // ISO 8601
+  completedAt?: string;       // 首次通關時間（相容舊資料）
+  fixedMistakeIds?: string[]; // 已克服之常見錯誤排雷徽章 ID（相容舊資料）
 }
 
 export interface SavedYouTubeVideo {
@@ -234,6 +241,7 @@ export interface RideSessionLog {
   locationName: string; // 如："台灣室內滑雪機"、"志賀高原 燒額山"
   stageId: StageId;
   dailyDrillCompleted: boolean;
+  moodTags?: string[];  // 雪況／體感 Emoji 快捷標籤 ID（相容舊資料）
   // 滑行前自評
   preSession: {
     focusGoal: string;
@@ -312,6 +320,7 @@ export interface AppPreferences {
   riderStance: 'regular' | 'goofy' | 'unsure';
   experiencePreset: ExperiencePreset; // 新手逐關 vs. 已有 S Turn 回溫模式
   onboardingCompleted: boolean;
+  reduceMotion?: boolean;        // 減少動態效果與震動回饋（搭配系統 prefers-reduced-motion）
 }
 ```
 
@@ -320,14 +329,15 @@ export interface AppPreferences {
 ## 6. UI/UX 與資訊架構（Mobile-First）
 
 ### 6.1 底部導覽（4 分頁，單手拇指友善）
-1. **學習地圖（Learn）**：8 階段垂直進度路徑（分「基礎回溫 1–4」與「進階突破 5–8」）、解鎖狀態徽章、今日一招挑戰卡片（置頂）。
-2. **動作分析（Analyze）**：選擇階段 → 選取短影片 → 進度條顯示抽幀與骨架分析 → 3 點檢核卡 + 品質警示 + 歷史紀錄。
-3. **滑行日記（Log）**：快速新增雪季打卡、滑行前後自評對照卡（Pre vs. Post 視覺化對比）、個人筆記彙整。
-4. **設定（Settings）**：雪場強光高對比開關、慣用腳（Regular / Goofy）、經驗預設切換（新手 / S Turn 回溫）、離線快取狀態、本地資料 JSON 匯出/匯入（防換機遺失）與重置。
+1. **學習地圖（Learn）**：雪友段位稱號＋進度條、日本雪場大字急救日語卡入口、今日一招挑戰卡片、8 階段垂直進度路徑（分「基礎回溫 1–4」與「進階突破 5–8」）。
+2. **動作分析（Analyze）**：選擇階段 → 選取短影片（或模擬測試）→ 進度條顯示抽幀與骨架分析 → 3 點檢核卡 + 品質警示 + 歷史紀錄。
+3. **滑行日記（Log）**：本季天數統計、壞習慣排雷徽章牆、快速新增雪季打卡（含 Emoji 體感快捷標籤）、滑行前後自評對照卡（Pre vs. Post 視覺化對比）。
+4. **設定（Settings）**：雪場強光高對比開關、減少動態效果與震動開關、慣用腳（Regular / Goofy）、經驗預設切換（新手 / S Turn 回溫）、離線狀態、本地資料 JSON 匯出/匯入與重置。
 
 ### 6.2 視覺與無障礙設計規範
-- **深色預設主題**：背景 `#0B111B`（深夜雪藍黑）、卡片 `#141E2E`、主強調色 `#38BDF8`（冰藍）、行動與警示色 `#F97316`（雪場橘）。
+- **深色預設主題**：背景 `#0B111B`（深夜雪藍黑）、卡片 `#131D2D`、主強調色 `#38BDF8`（冰藍）、行動與警示色 `#F97316`（雪場橘）。
 - **雪場強光高對比模式**：背景純黑 `#000000`、邊框高亮度 `#FFFFFF / #FACC15`、字體加粗且字級微放大。
+- **動態無障礙**：所有微動畫與慶祝飄雪粒子皆採純 CSS，並同時支援系統 `prefers-reduced-motion: reduce` 與 App 內手動「減少動態效果與震動」開關。
 - **觸控規格**：所有主要按鈕最小高度 `48px`，核心 CTA（如「開始打卡」、「選取影片分析」）高度 `56px`。
 
 ---
@@ -338,33 +348,24 @@ export interface AppPreferences {
 - **建置與框架**：Vite + React 19 + TypeScript（`strict: true`）
 - **樣式**：Tailwind CSS v4 + Lucide Icons
 - **本地資料庫**：`idb`（IndexedDB 輕量 TypeScript 封裝）+ `localStorage`
-- **PWA**：`vite-plugin-pwa`（Workbox 預快取 App Shell 與靜態教材）
+- **PWA 與部署**：`vite-plugin-pwa`（Workbox 預快取 App Shell 與靜態教材）+ GitHub Actions 自動部署至 GitHub Pages
 - **AI 姿態偵測**：`@mediapipe/tasks-vision`（Lazy-loaded，封裝於 `PoseProvider` 介面後）
-- **測試**：Vitest（核心解鎖邏輯、YouTube URL 解析、品質守門與 3 點規則引擎）
+- **測試**：Vitest（核心解鎖邏輯、段位計算、YouTube URL 解析、品質守門與 3 點規則引擎）
 
 ### 7.2 分階段實作計畫
 
-#### Phase 1：前端可跑垂直切片 + 離線 PWA + AI 分析 MVP（本專案首波實作目標）
-1. **專案初始化與設計系統**
-   - 建立 Vite + React + TS + Tailwind + PWA 基礎專案，實作深色/雪場高對比主題與 4 分頁行動版 Layout。
-2. **教材資料與循序解鎖（Learn）**
-   - 撰寫 8 階段完整繁中教材資料（基礎回溫 1–4 + 進階突破 5–8）。
-   - 實作首次起點選擇（「已會基礎 S Turn 回溫」或「從零開始」）、階段詳情頁（重點、常見錯誤與秘訣、Drill、自評檢核、個人離線筆記、官方 YouTube 搜尋連結 + 使用者貼上 YouTube URL 嵌入）。
-   - 實作自動解鎖條件與手動跳級機制。
-3. **滑行打卡與輕量遊戲化（Log & Daily Challenge）**
-   - 實作 IndexedDB 儲存層（`idb`）與資料匯出/匯入。
-   - 實作「今日一招挑戰」卡片、雪季滑行打卡表單（內建台灣室內雪場 / 日本志賀高原等快捷選項）、滑行前後自評對照卡。
-4. **AI 動作分析 MVP（Analyze）**
-   - 實作 `FrameExtractor`（HTML5 Video + Canvas 抽 8 幀 + 繪製骨架縮圖）。
-   - 實作 `PoseProvider` 介面與 `MediaPipePoseProvider`（Lazy Load）。
-   - 實作 `QualityGate`（低信心度/人物過小警示與重拍引導）與 `SnowboardRuleEvaluator`（產出 3 點可執行檢核卡 + 免責聲明），並將摘要存入 IndexedDB。
-5. **驗證與手機版視埠檢查**
-   - 補齊單元測試，執行 `typecheck` / `test` / `build`，並以手機視埠（`390×844` / `375×812`）實測 UI 佈局、離線狀態與核心流程。
+#### Phase 1：前端可跑垂直切片 + 離線 PWA + AI 分析 MVP + 趣味性優化（✅ 已完成並部署）
+1. **專案初始化與設計系統**：Vite + React + TS + Tailwind + PWA 基礎專案，深色/雪場高對比主題、減少動態開關與 4 分頁行動版 Layout。
+2. **教材資料與循序解鎖（Learn）**：8 階段繁中教材（基礎回溫 1–4 + 進階突破 5–8）、27 支社群精選已驗證 YouTube 影片、自訂 YouTube URL 綁定、個人離線筆記、自動/手動解鎖與段位稱號升級慶祝（#1）。
+3. **滑行打卡、微互動與雪場工具（Log / Feedback / Phrasebook）**：IndexedDB 持久化、JSON 匯出/匯入、「今日一招挑戰」、勾選微動畫／觸覺回饋／鼓勵 Toast（#2）、日本雪場大字急救日語卡（#4）、Emoji 體感快捷標籤與壞習慣排雷徽章牆（#5）。
+4. **AI 動作分析 MVP（Analyze）**：`FrameExtractor`、`PoseProvider`、`MediaPipePoseProvider`（Lazy Load）、`QualityGate` 低信心度警示與重拍引導、`SnowboardRuleEvaluator` 3 點可執行檢核卡。
+5. **驗證與部署**：單元測試、`typecheck`、`build`、`390×844` / `375×812` 手機視埠檢查，並部署至 GitHub Pages。
 
-#### Phase 2：離線體驗深化與分析精細化（Phase 1 確認後再規劃）
+#### Phase 2：離線體驗深化與分析精細化（待後續需求啟動）
 - 支援影片手動拖曳選取「起滑 / 換刃 / 煞停」三個關鍵時間點（取代全自動均勻抽幀，提升分析準確度）。
 - 預先快取 MediaPipe WASM / 模型檔至 Cache Storage，達成「雪場完全無網路也能執行 AI 骨架分析」。
 - Regular / Goofy 慣用腳位差異化檢核提示與影片雙畫格對照（本趟 vs. 上趟）。
+- 提案 #3「今日一招」纜車盲盒抽卡與雪友雙人挑戰（視後續需求加入）。
 
 #### Phase 3：原生 App 封裝與可選雲端同步（視需求啟動）
 - 導入 Capacitor 封裝為 iOS / Android App，接原生相簿權限與更穩定的本地檔案儲存。
@@ -372,34 +373,37 @@ export interface AppPreferences {
 
 ---
 
-## 8. 預計建立 / 修改之檔案清單（Phase 1）
-
-目前 repo 為空白目錄，Phase 1 將建立以下檔案結構：
+## 8. 專案檔案清單（現況）
 
 ```text
 /home/antigravity/
-├── SPEC.md                                 # 本規格書（已建立）
+├── SPEC.md                                 # 本規格書
+├── .github/workflows/deploy-pages.yml      # GitHub Pages 自動測試與部署流程
+├── .gitignore                              # Git 忽略規則
 ├── package.json                            # 專案依賴與 scripts (dev, build, typecheck, test)
 ├── tsconfig.json                           # TypeScript 嚴格模式設定
-├── vite.config.ts                          # Vite + Tailwind + vite-plugin-pwa 設定
+├── vite.config.ts                          # Vite + Tailwind + vite-plugin-pwa (--mode pages 支援)
 ├── index.html                              # Mobile viewport、theme-color、PWA meta
 ├── public/
-│   └── icons/                              # PWA SVG/PNG 圖示（192x192, 512x512）
+│   └── icons/icon.svg                      # PWA 向量圖示
 └── src/
     ├── main.tsx                            # React 進入點與 Service Worker 註冊
-    ├── App.tsx                             # 頂層路由/分頁狀態與主題提供者
-    ├── index.css                           # Tailwind 導入與深色/雪場高對比 CSS 變數
+    ├── App.tsx                             # 頂層分頁狀態、資料持久化、Toast 與慶祝彈窗協調
+    ├── index.css                           # Tailwind 導入、雪場高對比變數與克制 CSS 動畫
     ├── types/
     │   └── domain.ts                       # 第 5 節定義之完整資料模型
     ├── data/
-    │   └── stages.ts                       # 5 大單板學習階段繁中教材與官方搜尋連結
+    │   ├── stages.ts                       # 8 大單板學習階段繁中教材與 27 支已驗證官方影片
+    │   ├── resortPhrases.ts                # 日本雪場 12 句離線急救日語資料（#4）
+    │   └── moodTags.ts                     # 6 個滑行體感 Emoji 快捷標籤（#5）
     ├── lib/
     │   ├── db.ts                           # IndexedDB (idb) schema 與 CRUD 封裝
     │   ├── preferences.ts                  # LocalStorage 偏好設定讀寫
-    │   ├── progression.ts                  # 階段解鎖邏輯與今日一招挑戰演算法
+    │   ├── progression.ts                  # 階段解鎖、段位稱號（#1）與今日一招挑戰演算法
+    │   ├── feedback.ts                     # 觸覺震動、prefers-reduced-motion 與鼓勵語（#2）
     │   ├── youtube.ts                      # YouTube URL 驗證、ID 解析與安全嵌入工具
     │   └── analysis/
-    │       ├── poseProvider.ts             # 可替換 PoseProvider 介面與 Mock 實作
+    │       ├── poseProvider.ts             # 可替換 PoseProvider 介面與關鍵點常數
     │       ├── mediapipeProvider.ts        # MediaPipe PoseLandmarker Lazy-Load 實作
     │       ├── frameExtractor.ts           # HTML5 Video 抽幀與骨架疊圖 Canvas 繪製
     │       └── evaluator.ts                # QualityGate 守門員與 3 點可執行檢核引擎
@@ -407,18 +411,21 @@ export interface AppPreferences {
     │   ├── BottomNav.tsx                   # 單手拇指底部 4 分頁導覽列
     │   ├── OfflineBanner.tsx               # 離線狀態提示條
     │   ├── DailyChallengeCard.tsx          # 今日一招挑戰卡片
-    │   ├── StageDetailModal.tsx            # 階段教材、影片清單、自評檢核與筆記
-    │   ├── RideLogForm.tsx                 # 滑行打卡與前後自評表單
-    │   ├── PrePostCompareCard.tsx          # 滑行前後自評對照卡
+    │   ├── CelebrationModal.tsx            # 階段通關與段位晉級飄雪慶祝彈窗（#1）
+    │   ├── FeedbackToast.tsx               # 頂部自動消失雪友鼓勵 Toast（#2）
+    │   ├── PhrasebookModal.tsx             # 日本雪場日語清單與全螢幕大字看板（#4）
+    │   ├── StageDetailModal.tsx            # 階段教材、排雷徽章鈕（#5）、影片、自評與筆記
+    │   ├── RideLogForm.tsx                 # 滑行打卡與 Emoji 快捷標籤表單（#5）
+    │   ├── PrePostCompareCard.tsx          # 滑行前後自評對照卡與體感標籤（#5）
     │   └── AnalysisResultCard.tsx          # 3 點檢核卡、低信心度警示與影格縮圖
     ├── pages/
-    │   ├── LearnPage.tsx                   # 學習地圖主頁
+    │   ├── LearnPage.tsx                   # 學習地圖、段位稱號（#1）與日語卡入口（#4）
     │   ├── AnalyzePage.tsx                 # AI 動作分析主頁
-    │   ├── LogPage.tsx                     # 滑行日記與統計主頁
-    │   └── SettingsPage.tsx                # 高對比設定、資料匯出/匯入與重置
+    │   ├── LogPage.tsx                     # 滑行日記、統計與壞習慣排雷徽章牆（#5）
+    │   └── SettingsPage.tsx                # 高對比、減少動態（#2）、備份匯出/匯入與重置
     └── __tests__/
-        ├── progression.test.ts             # 階段解鎖與每日挑戰測試
-        ├── youtube.test.ts                 # YouTube URL 解析測試
+        ├── progression.test.ts             # 階段解鎖、段位稱號與每日挑戰測試
+        ├── youtube.test.ts                 # YouTube URL 解析與內建影片 ID 完整性測試
         └── evaluator.test.ts               # 低信心度警示與 3 點檢核引擎測試
 ```
 
