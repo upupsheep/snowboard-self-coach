@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Loader2,
+  Play,
+  Scissors,
   ShieldCheck,
   Sparkles,
   Upload,
@@ -15,6 +17,7 @@ import {
 } from '../lib/analysis/evaluator';
 import {
   extractKeyframesFromVideo,
+  loadVideoMetadata,
   renderSkeletonThumbnail,
 } from '../lib/analysis/frameExtractor';
 import { MediaPipePoseProvider } from '../lib/analysis/mediapipeProvider';
@@ -84,21 +87,113 @@ export function AnalyzePage({
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
 
+  // Selected video & trim range state
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
+  const [videoDurationSec, setVideoDurationSec] = useState<number>(0);
+  const [trimStartSec, setTrimStartSec] = useState<number>(0);
+  const [trimEndSec, setTrimEndSec] = useState<number>(0);
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const previewVideoRef = useRef<HTMLVideoElement | null>(null);
   const providerRef = useRef<MediaPipePoseProvider | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+    };
+  }, [videoPreviewUrl]);
+
+  function clearSelectedVideo() {
+    if (videoPreviewUrl) {
+      URL.revokeObjectURL(videoPreviewUrl);
+    }
+    setSelectedFile(null);
+    setVideoPreviewUrl(null);
+    setVideoDurationSec(0);
+    setTrimStartSec(0);
+    setTrimEndSec(0);
+  }
+
+  function updateTrimStart(nextVal: number) {
+    if (!Number.isFinite(nextVal)) return;
+    const minGap = Math.min(0.5, videoDurationSec);
+    const clamped = Math.min(Math.max(0, nextVal), Math.max(0, trimEndSec - minGap));
+    const rounded = Math.round(clamped * 10) / 10;
+    setTrimStartSec(rounded);
+    if (previewVideoRef.current) {
+      previewVideoRef.current.currentTime = rounded;
+    }
+  }
+
+  function updateTrimEnd(nextVal: number) {
+    if (!Number.isFinite(nextVal)) return;
+    const minGap = Math.min(0.5, videoDurationSec);
+    const clamped = Math.max(
+      Math.min(videoDurationSec, trimStartSec + minGap),
+      Math.min(videoDurationSec, nextVal)
+    );
+    const rounded = Math.round(clamped * 10) / 10;
+    setTrimEndSec(rounded);
+    if (previewVideoRef.current) {
+      previewVideoRef.current.currentTime = rounded;
+    }
+  }
 
   async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    setIsAnalyzing(true);
     setErrorMessage(null);
-    setStatusMessage('正在讀取影片並抽取 8 張關鍵影格...');
+    setStatusMessage('正在讀取影片長度與預覽...');
 
     try {
-      const extracted = await extractKeyframesFromVideo(file, 8, (cur, total) => {
-        setStatusMessage(`正在抽取關鍵影格 (${cur}/${total})...`);
-      });
+      const meta = await loadVideoMetadata(file);
+      if (videoPreviewUrl) {
+        URL.revokeObjectURL(videoPreviewUrl);
+      }
+      const nextUrl = URL.createObjectURL(file);
+      const roundedDur = Math.round(meta.durationSec * 10) / 10;
+      setSelectedFile(file);
+      setVideoPreviewUrl(nextUrl);
+      setVideoDurationSec(roundedDur);
+      setTrimStartSec(0);
+      setTrimEndSec(roundedDur);
+      setStatusMessage(null);
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : '無法讀取此影片檔案，請改選較短的 MP4 / MOV 片段。';
+      setErrorMessage(msg);
+      setStatusMessage(null);
+    } finally {
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  }
+
+  async function handleStartAnalysis() {
+    if (!selectedFile) return;
+
+    setIsAnalyzing(true);
+    setErrorMessage(null);
+    setStatusMessage(
+      `正在從 ${trimStartSec.toFixed(1)}s–${trimEndSec.toFixed(1)}s 抽取 8 張關鍵影格...`
+    );
+
+    try {
+      const extracted = await extractKeyframesFromVideo(
+        selectedFile,
+        8,
+        (cur, total) => {
+          setStatusMessage(`正在抽取關鍵影格 (${cur}/${total})...`);
+        },
+        { startSec: trimStartSec, endSec: trimEndSec }
+      );
 
       if (!providerRef.current) {
         providerRef.current = new MediaPipePoseProvider();
@@ -128,6 +223,11 @@ export function AnalyzePage({
           avgConfidence: stats.avgConfidence,
           personHeightRatio: stats.personHeightRatio,
         });
+
+        // Release 960px working canvas promptly to avoid mobile memory pressure
+        frame.canvas.width = 0;
+        frame.canvas.height = 0;
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
       }
 
       const evaluation = evaluateSnowboardPose(
@@ -137,7 +237,7 @@ export function AnalyzePage({
       );
 
       if (evaluation.diagnostics) {
-        console.info('[SnowboardPoseAnalysis]', file.name, evaluation.diagnostics);
+        console.info('[SnowboardPoseAnalysis]', selectedFile.name, evaluation.diagnostics);
       }
 
       const id =
@@ -145,12 +245,18 @@ export function AnalyzePage({
           ? crypto.randomUUID()
           : `analysis-${Date.now()}`;
 
+      const isTrimmed =
+        trimStartSec > 0.05 || Math.abs(trimEndSec - videoDurationSec) > 0.05;
+      const displayFileName = isTrimmed
+        ? `${selectedFile.name} (${trimStartSec.toFixed(1)}s–${trimEndSec.toFixed(1)}s)`
+        : selectedFile.name;
+
       const record: MotionAnalysisRecord = {
         id,
         createdAt: new Date().toISOString(),
         stageId,
         videoMeta: {
-          fileName: file.name,
+          fileName: displayFileName,
           durationSec: extracted.meta.durationSec,
           width: extracted.meta.width,
           height: extracted.meta.height,
@@ -172,9 +278,6 @@ export function AnalyzePage({
       setStatusMessage(null);
     } finally {
       setIsAnalyzing(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
     }
   }
 
@@ -288,25 +391,158 @@ export function AnalyzePage({
           className="hidden"
         />
 
-        <button
-          id="pick-video-btn"
-          type="button"
-          disabled={isAnalyzing}
-          onClick={() => fileInputRef.current?.click()}
-          className="touch-cta flex w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--accent-action)] px-4 text-sm font-extrabold text-slate-950 disabled:opacity-60"
-        >
-          {isAnalyzing ? (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin" />
-              <span>分析中...</span>
-            </>
-          ) : (
-            <>
-              <Upload className="h-5 w-5" />
-              <span>選取雪道短影片開始分析</span>
-            </>
-          )}
-        </button>
+        {!selectedFile ? (
+          <button
+            id="pick-video-btn"
+            type="button"
+            disabled={isAnalyzing}
+            onClick={() => fileInputRef.current?.click()}
+            className="touch-cta flex w-full items-center justify-center gap-2.5 rounded-xl bg-[var(--accent-action)] px-4 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+          >
+            <Upload className="h-5 w-5" />
+            <span>選取雪道短影片</span>
+          </button>
+        ) : (
+          <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5 text-xs font-bold text-[var(--accent-primary)]">
+                <Scissors className="h-4 w-4 shrink-0" />
+                <span className="truncate">{selectedFile.name}</span>
+              </div>
+              <button
+                id="change-video-btn"
+                type="button"
+                disabled={isAnalyzing}
+                onClick={() => fileInputRef.current?.click()}
+                className="touch-btn shrink-0 rounded-lg bg-[var(--bg-surface-elevated)] px-3 text-xs font-bold text-[var(--text-primary)] disabled:opacity-50"
+              >
+                重選影片
+              </button>
+            </div>
+
+            {videoPreviewUrl && (
+              <video
+                ref={previewVideoRef}
+                src={videoPreviewUrl}
+                controls
+                muted
+                playsInline
+                className="max-h-48 w-full rounded-lg bg-black object-contain"
+              />
+            )}
+
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[var(--text-secondary)]">
+                  裁切分析區間（避開遠景）
+                </span>
+                <span className="font-extrabold text-[var(--accent-primary)]">
+                  {trimStartSec.toFixed(1)}s ～ {trimEndSec.toFixed(1)}s（共{' '}
+                  {Math.max(0, trimEndSec - trimStartSec).toFixed(1)} 秒）
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="trim-start-input"
+                    className="block text-[11px] font-bold text-[var(--text-secondary)]"
+                  >
+                    起點（秒）
+                  </label>
+                  <input
+                    id="trim-start-input"
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    max={Math.max(0, trimEndSec - 0.5)}
+                    step={0.1}
+                    disabled={isAnalyzing}
+                    value={trimStartSec}
+                    onChange={(e) => updateTrimStart(parseFloat(e.target.value))}
+                    className="touch-btn w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-bold text-[var(--text-primary)]"
+                  />
+                  <input
+                    id="trim-start-range"
+                    aria-label="裁切起點秒數"
+                    type="range"
+                    min={0}
+                    max={videoDurationSec}
+                    step={0.1}
+                    disabled={isAnalyzing}
+                    value={trimStartSec}
+                    onChange={(e) => updateTrimStart(parseFloat(e.target.value))}
+                    className="h-9 w-full accent-[var(--accent-primary)]"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="trim-end-input"
+                    className="block text-[11px] font-bold text-[var(--text-secondary)]"
+                  >
+                    終點（秒）
+                  </label>
+                  <input
+                    id="trim-end-input"
+                    type="number"
+                    inputMode="decimal"
+                    min={Math.min(videoDurationSec, trimStartSec + 0.5)}
+                    max={videoDurationSec}
+                    step={0.1}
+                    disabled={isAnalyzing}
+                    value={trimEndSec}
+                    onChange={(e) => updateTrimEnd(parseFloat(e.target.value))}
+                    className="touch-btn w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm font-bold text-[var(--text-primary)]"
+                  />
+                  <input
+                    id="trim-end-range"
+                    aria-label="裁切終點秒數"
+                    type="range"
+                    min={0}
+                    max={videoDurationSec}
+                    step={0.1}
+                    disabled={isAnalyzing}
+                    value={trimEndSec}
+                    onChange={(e) => updateTrimEnd(parseFloat(e.target.value))}
+                    className="h-9 w-full accent-[var(--accent-action)]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                id="start-analyze-btn"
+                type="button"
+                disabled={isAnalyzing}
+                onClick={handleStartAnalysis}
+                className="touch-cta flex flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--accent-action)] px-4 text-sm font-extrabold text-slate-950 disabled:opacity-60"
+              >
+                {isAnalyzing ? (
+                  <>
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <span>分析中...</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="h-5 w-5" />
+                    <span>開始分析此區間</span>
+                  </>
+                )}
+              </button>
+              <button
+                id="clear-video-btn"
+                type="button"
+                disabled={isAnalyzing}
+                onClick={clearSelectedVideo}
+                className="touch-cta shrink-0 rounded-xl bg-[var(--bg-surface-elevated)] px-3.5 text-xs font-bold text-[var(--text-secondary)] disabled:opacity-50"
+              >
+                取消
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="flex items-center gap-2 text-xs text-emerald-300">
           <ShieldCheck className="h-4 w-4 shrink-0" />

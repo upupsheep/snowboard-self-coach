@@ -14,8 +14,83 @@ export interface FrameExtractionResult {
   }[];
 }
 
-const MAX_ANALYSIS_EDGE = 640;
+export interface FrameExtractionOptions {
+  /** Optional clip start time in seconds (inclusive). */
+  startSec?: number;
+  /** Optional clip end time in seconds (inclusive). */
+  endSec?: number;
+}
+
+export const MAX_ANALYSIS_EDGE = 960;
 const THUMBNAIL_WIDTH = 320;
+const MIN_CLIP_RANGE_SEC = 0.3;
+
+export function normalizeClipRange(
+  durationSec: number,
+  options?: FrameExtractionOptions
+): { startSec: number; endSec: number; rangeDurationSec: number } {
+  const safeDuration = Math.max(0, durationSec);
+  const rawStart =
+    typeof options?.startSec === 'number' && Number.isFinite(options.startSec)
+      ? options.startSec
+      : 0;
+  const rawEnd =
+    typeof options?.endSec === 'number' && Number.isFinite(options.endSec)
+      ? options.endSec
+      : safeDuration;
+
+  const startSec = Math.min(Math.max(0, rawStart), safeDuration);
+  const endSec = Math.min(Math.max(startSec, rawEnd), safeDuration);
+  return {
+    startSec,
+    endSec,
+    rangeDurationSec: Math.max(0, endSec - startSec),
+  };
+}
+
+export function computeSampleTimestamps(
+  durationSec: number,
+  frameCount: number,
+  options?: FrameExtractionOptions
+): number[] {
+  const { startSec, endSec, rangeDurationSec } = normalizeClipRange(durationSec, options);
+  const count = Math.max(1, Math.floor(frameCount));
+  const edgeMargin = Math.min(0.15, rangeDurationSec * 0.05);
+  const safeStart = Math.min(endSec, startSec + edgeMargin);
+  const safeEnd = Math.max(safeStart, endSec - edgeMargin);
+
+  const timestamps: number[] = [];
+  for (let i = 0; i < count; i += 1) {
+    const ratio = count === 1 ? 0.5 : i / (count - 1);
+    timestamps.push(safeStart + ratio * (safeEnd - safeStart));
+  }
+  return timestamps;
+}
+
+export async function loadVideoMetadata(file: File): Promise<ExtractedVideoInfo> {
+  const objectUrl = URL.createObjectURL(file);
+  const video = document.createElement('video');
+  video.muted = true;
+  video.playsInline = true;
+  video.preload = 'metadata';
+  video.src = objectUrl;
+
+  try {
+    await waitForEvent(video, 'loadedmetadata');
+    const durationSec = Number.isFinite(video.duration) ? video.duration : 0;
+    const width = video.videoWidth || 640;
+    const height = video.videoHeight || 360;
+    if (durationSec <= MIN_CLIP_RANGE_SEC) {
+      throw new Error('影片長度過短，請選取至少 2 秒以上的滑行片段');
+    }
+    return { durationSec, width, height };
+  } finally {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 function waitForEvent(target: EventTarget, eventName: string, timeoutMs = 8000): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -46,7 +121,8 @@ function waitForEvent(target: EventTarget, eventName: string, timeoutMs = 8000):
 export async function extractKeyframesFromVideo(
   file: File,
   frameCount = 8,
-  onProgress?: (current: number, total: number) => void
+  onProgress?: (current: number, total: number) => void,
+  options?: FrameExtractionOptions
 ): Promise<FrameExtractionResult> {
   const objectUrl = URL.createObjectURL(file);
   const video = document.createElement('video');
@@ -61,21 +137,24 @@ export async function extractKeyframesFromVideo(
     const rawWidth = video.videoWidth || 640;
     const rawHeight = video.videoHeight || 360;
 
-    if (durationSec <= 0.3) {
+    if (durationSec <= MIN_CLIP_RANGE_SEC) {
       throw new Error('影片長度過短，請選取至少 2 秒以上的滑行片段');
+    }
+
+    const { rangeDurationSec } = normalizeClipRange(durationSec, options);
+    if (rangeDurationSec <= MIN_CLIP_RANGE_SEC) {
+      throw new Error('裁切區間過短，請至少選取 0.5 秒以上的滑行片段');
     }
 
     const scale = Math.min(1, MAX_ANALYSIS_EDGE / Math.max(rawWidth, rawHeight));
     const width = Math.max(160, Math.round(rawWidth * scale));
     const height = Math.max(160, Math.round(rawHeight * scale));
 
+    const timestamps = computeSampleTimestamps(durationSec, frameCount, options);
     const frames: { timestampSec: number; canvas: HTMLCanvasElement }[] = [];
-    const safeStart = Math.min(0.2, durationSec * 0.08);
-    const safeEnd = Math.max(safeStart + 0.1, durationSec - Math.min(0.2, durationSec * 0.08));
 
-    for (let i = 0; i < frameCount; i += 1) {
-      const ratio = frameCount === 1 ? 0.5 : i / (frameCount - 1);
-      const timestampSec = safeStart + ratio * (safeEnd - safeStart);
+    for (let i = 0; i < timestamps.length; i += 1) {
+      const timestampSec = timestamps[i];
       video.currentTime = timestampSec;
       await waitForEvent(video, 'seeked');
 
@@ -87,12 +166,15 @@ export async function extractKeyframesFromVideo(
         ctx.drawImage(video, 0, 0, width, height);
       }
       frames.push({ timestampSec, canvas });
-      onProgress?.(i + 1, frameCount);
+      onProgress?.(i + 1, timestamps.length);
+
+      // Yield briefly to keep mobile UI responsive during 960px canvas extraction
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
     }
 
     return {
       meta: {
-        durationSec,
+        durationSec: rangeDurationSec,
         width: rawWidth,
         height: rawHeight,
       },
